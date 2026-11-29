@@ -2152,3 +2152,106 @@ html[data-ws="goodnotes"] .bars-top > .tbar:nth-child(2) .pb-add { color: #8a8a9
 .nb-new-head .nb-create { margin-left: auto; }
 .obj-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 0; padding: 22px 14px; text-align: center; color: var(--ink-soft); font-size: 12.5px; }
 .obj-empty svg { opacity: .55; }
+
+/* =====================================================================================
+   0.29 — Limpeza visual: menos enfeite, mais área de trabalho.
+   Regras: cor sólida no lugar de degradê, um único jeito de marcar "ligado" (fundo suave + cor de destaque),
+   títulos de seção em caixa normal, controles de painel só aparecem quando o ponteiro está no painel, e no
+   modo com barras de menu (body[data-pills="off"]) as páginas e as ferramentas ficam encostadas nas bordas
+   como painéis de verdade, sem cartões flutuando por cima do desenho.
+   ===================================================================================== */
+
+/* ---- ligado / primário: sólido, sem degradê de duas cores ---- */
+.chip.on {
+  background: var(--accent-soft); color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.btn.primary, .btn.primary:hover:not(:disabled), .algo-ctrl .btn.play, .algo-ctrl .btn.play:hover { background: var(--accent-strong, var(--accent)); color: #fff; }
+.btn.primary:hover:not(:disabled), .algo-ctrl .btn.play:hover { filter: brightness(1.08); }
+.switch.on { background: var(--accent-strong, var(--accent)); }
+.btn.on { box-shadow: none; }
+.home { background: var(--paper); }
+
+/* ---- títulos de seção: caixa normal, sem espaçamento de letra ---- */
+.sec-title, .st-group h4, .brush-group-title, .tg-title, .pal-section, .pal-cat, .fontpick-group, .kb-list h4,
+.nd-presets h3, .nd-details h3, .pe-menu h6, .algo-col small {
+  text-transform: none; letter-spacing: 0; font-weight: 600; font-size: 12px; color: var(--ink-soft);
+}
+
+/* ---- barras de rolagem finas e discretas (as nativas do Windows tinham setas e trilho largo) ---- */
+:where(*) { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink-soft) 40%, transparent) transparent; }
+:where(*)::-webkit-scrollbar { width: 8px; height: 8px; }
+:where(*)::-webkit-scrollbar-track { background: transparent; }
+:where(*)::-webkit-scrollbar-thumb { border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; background-color: color-mix(in srgb, var(--ink-soft) 40%, transparent); }
+:where(*)::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--ink-soft) 65%, transparent); }
+:where(*)::-webkit-scrollbar-button { display: none; }
+
+/* ---- painéis acoplados: só o nome fica sempre à vista; recolher/soltar/fechar aparecem ao apontar ---- */
+@media (hover: hover) and (pointer: fine) {
+  .dock-hbtns, .dock-grip { opacity: 0; transition: opacity .12s; }
+  .dock-stack:hover .dock-hbtns, .dock-stack:focus-within .dock-hbtns, .dock-float:hover .dock-hbtns, .dock-float:focus-within .dock-hbtns,
+  .dock-peek:hover .dock-hbtns, .dock-stack:hover .dock-grip, .dock-float:hover .dock-grip { opacity: 1; }
+  .dock-head { min-height: 30px; padding-top: 2px; }
+  .dock-tab { min-height: 27px; }
+  .dock-hb { width: 22px; height: 22px; }
+}
+.dock-tab.on { font-weight: 600; }
+.dock-body { padding: 10px 12px; }
+
+/* ---- barra de opções: nome da ferramenta sem pílula, controles mais estreitos, ações à direita sempre visíveis ---- */
+.ob-name { min-width: 0; background: none; color: var(--ink); font-weight: 600; padding: 0 8px; }
+.ob-name:hover { background: var(--accent-soft); }
+.optionsbar .ob-body { flex: 0 1 auto; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.optionsbar .ob-body::-webkit-scrollbar { display: none; }
+.optionsbar .ob-fill { flex: 1 0 8px; }
+.optionsbar > .btn.sm { flex: none; }
+.ob-range input { width: 76px; }
+.ob-more { display: inline-flex; align-items: center; gap: 6px; }
+.ob-more.open { background: var(--accent-soft); }
+.ob-badge { display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--accent); color: var(--chrome); font-size: 10.5px; font-weight: 700; }
+.ob-pop {
+  position: fixed; z-index: 60; width: 280px; padding: 6px; display: flex; flex-direction: column; gap: 2px;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: calc(10px * var(--rs, 1)); box-shadow: var(--shadow); font-size: 13px;
+}
+.ob-toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 8px; border-radius: calc(6px * var(--rs, 1)); cursor: pointer; }
+.ob-toggle:hover { background: var(--accent-soft); }
+.ob-toggle span { display: grid; gap: 2px; min-width: 0; }
+.ob-toggle b { font-weight: 500; }
+.ob-toggle small { color: var(--ink-soft); font-size: 11.5px; line-height: 1.35; white-space: normal; }
+.ob-toggle input { flex: none; width: 16px; height: 16px; accent-color: var(--accent); }
+.ob-pop-item { display: flex; align-items: center; justify-content: space-between; min-height: 32px; padding: 0 8px; border: 0; border-radius: calc(6px * var(--rs, 1)); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.ob-pop-item:hover { background: var(--accent-soft); }
+.ob-pop-item kbd { font: 11px/1 ui-monospace, monospace; color: var(--ink-soft); }
+@media (pointer: coarse) { .ob-toggle, .ob-pop-item { min-height: 44px; } }
+
+/* ---- camadas: o título repetia a aba; ações numa faixa só, mesmo tamanho ---- */
+.dock-body .layer-head > .sec-title { display: none; }
+.dock-body .layer-head { justify-content: flex-start; }
+@media (pointer: fine) { .layer-tools .btn.sm { min-width: 30px; height: 30px; } }
+.layer-tools { padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+
+/* ---- modo com menus: páginas e ferramentas encostadas nas bordas (sem cartão flutuante, sem sombra, sem logo repetido) ---- */
+@media (min-width: 761px) {
+  body[data-pills="off"][data-sidebar="open"] { --side: 220px; }
+  body[data-pills="off"] .sidebar {
+    top: var(--insetT, 0px); bottom: var(--insetB, 0px); left: var(--insetL, 0px); width: 220px;
+    border: 0; border-right: 1px solid var(--line); border-radius: 0; box-shadow: none;
+  }
+  body[data-pills="off"] .sidebar .brand { display: none; }
+  body[data-pills="off"] .sidebar .side-tabs { margin: 8px 8px 0; }
+
+  body[data-pills="off"] .bars-side {
+    top: var(--insetT, 0px); bottom: var(--insetB, 0px); transform: none; max-height: none; gap: 0; padding: 4px 0;
+    justify-content: flex-start; align-items: stretch; pointer-events: auto; background: var(--r-tools, var(--chrome));
+  }
+  body[data-pills="off"] .bars-side.left { left: calc(var(--side) + var(--insetL, 0px)); border-right: 1px solid var(--line); }
+  body[data-pills="off"] .bars-side.right { right: var(--insetR, 0px); border-left: 1px solid var(--line); }
+  body[data-pills="off"] .bars-side:empty { display: none; }
+  body[data-pills="off"] .bars-side .toolbar.tbar { border: 0; border-radius: 0; box-shadow: none; background: transparent; padding: 2px 6px; }
+  body[data-pills="off"] .bars-side .toolbar.tbar + .toolbar.tbar { border-top: 1px solid var(--line); padding-top: 6px; margin-top: 4px; }
+  html[data-ws="clipstudio"] body[data-pills="off"] .bars-side .tbar { border-radius: 0; }
+}
+/* quando as opções não cabem, a borda direita esmaece (sinal de que há mais; a roda do mouse rola para o lado) */
+.optionsbar .ob-body { padding-right: 22px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent); }
+/* o logo já está no menu e na tela inicial: na barra de páginas era só repetição */
+.sidebar .brand { display: none; }
+body[data-pills="on"] .sidebar .side-tabs { margin-top: 8px; }

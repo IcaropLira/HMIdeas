@@ -4,7 +4,7 @@ import { ERASER_MODES } from "../core/store";
 import { EnginePicker } from "./EnginePicker";
 import { FavPens } from "./FavPens";
 import { CATEGORIES, ElCategory } from "../core/handwriting";
-import { ReactNode, useState } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { ARROW_HEADS, ArrowHead, HirakuElement, LineStyle, isLinear } from "../core/model";
 import { selectActivePage, useDoc, useSel, useTool } from "../core/store";
 import { getBrush, listBrushes } from "../core/brushes";
@@ -17,7 +17,7 @@ import { showPanel } from "../core/workspace";
 import { useUI } from "../core/ui";
 import { TextBar, TextPanelBody } from "./TextControls";
 import { Icon } from "./Icon";
-import { runCommand, withKey } from "./commands";
+import { runCommand, shortcutOf, withKey } from "./commands";
 import { RULER_KINDS, RulerKind } from "../core/rulers";
 import { LIQUIFY_MODES, type LiquifyMode } from "../core/warp";
 import { clearRulers, removeRuler, updateRuler, useRulerUI } from "./rulerActions";
@@ -26,6 +26,41 @@ type Mode = "bar" | "panel";
 
 const COLORS = ["#1B2233", "#2F4B8F", "#C8372D", "#2F7D5B", "#D98A1F", "#7B4FB5"];
 const FILLS: (string | null)[] = [null, "#C9D6F2", "#F6D5D2", "#CFE8DB", "#F7E3BD", "#DDE1EA", "#FFFFFF"];
+
+/** Menu compacto da barra de opções: junta interruptores pouco usados num botão só (a barra fica numa linha).
+ *  O pop-up é `position: fixed` porque a barra rola na horizontal e cortaria um pop-up absoluto. */
+function MoreMenu({ label, active, children }: { label: string; active: number; children: ReactNode }) {
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!at) return;
+    const off = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) setAt(null); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { setAt(null); btn.current?.focus(); } };
+    document.addEventListener("pointerdown", off, true);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("pointerdown", off, true); document.removeEventListener("keydown", esc); };
+  }, [at]);
+  return (
+    <>
+      <button ref={btn} type="button" className={"chip ob-more" + (at ? " open" : "")} aria-haspopup="true" aria-expanded={!!at}
+        onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setAt(at ? null : { x: Math.min(r.left, innerWidth - 290), y: r.bottom + 6 }); }}>
+        {label}{active > 0 && <span className="ob-badge" aria-label={`${active} ligadas`}>{active}</span>}
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+      </button>
+      {at && <div ref={ref} className="ob-pop" role="group" aria-label={label} style={{ left: Math.max(8, at.x), top: at.y }}>{children}</div>}
+    </>
+  );
+}
+
+function Toggle({ on, onChange, label, hint }: { on: boolean; onChange: (v: boolean) => void; label: string; hint?: string }) {
+  return (
+    <label className="ob-toggle" title={hint}>
+      <span><b>{label}</b>{hint && <small>{hint}</small>}</span>
+      <input type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.target.checked)} />
+    </label>
+  );
+}
 
 /** Dica da ferramenta: um "i" com o texto no balão (antes era uma frase longa na barra). */
 export function Hint({ children }: { children: ReactNode }) {
@@ -134,15 +169,27 @@ export function ToolOptions({ mode }: { mode: Mode }) {
           </select>
         </Field>
         <Field label="Motor" mode={mode}>{mode === "bar" ? <EnginePicker compact /> : <EnginePicker />}</Field>
-        <Field label="Favoritas" mode={mode}><FavPens compact={mode === "bar"} /></Field>
+        {mode === "panel" && <Field label="Favoritas" mode={mode}><FavPens /></Field>}{/* na barra só ocupava espaço; as favoritas também ficam na barra de ferramentas e no Acesso rápido */}
         <Field label="Cor" mode={mode}><Swatches label="Cor" value={t.color} onPick={(c) => c && applyColor(c, { remember: false })} more /></Field>
         <Field label="Espessura" mode={mode}><Range label="Espessura" value={t.width} min={1} max={14} step={0.5} onChange={(v) => t.set({ width: v })} fmt={(v) => `${v}`} /></Field>
         <Field label="Opacidade" mode={mode}><Range label="Opacidade" value={t.opacity} min={0.05} max={1} step={0.05} onChange={(v) => t.set({ opacity: v })} fmt={(v) => `${Math.round(v * 100)}%`} /></Field>
         <Field label="Estabilizar" mode={mode}><Range label="Estabilização" value={t.smoothing} min={0} max={0.9} step={0.05} onChange={(v) => t.set({ smoothing: v })} fmt={(v) => `${Math.round((v / 0.9) * 100)}%`} /></Field>
-        <button className={t.recognize ? "chip on" : "chip"} aria-pressed={t.recognize} onClick={() => t.set({ recognize: !t.recognize })} title={withKey("Reconhecer formas", "tool.recognize")}>Reconhecer formas</button>
-        <button className={t.holdShape ? "chip on" : "chip"} aria-pressed={t.holdShape} onClick={() => t.set({ holdShape: !t.holdShape })} title="Pare a caneta no fim do traço por meio segundo: vira linha, círculo, retângulo…">Segurar = forma</button>
-        <button className={t.scribbleErase ? "chip on" : "chip"} aria-pressed={t.scribbleErase} onClick={() => t.set({ scribbleErase: !t.scribbleErase })} title="Rabisque em vai-e-vem por cima de algo para apagar">Rabisco apaga</button>
-        <button className="chip" onClick={() => runCommand("view.zoomWriter")} title={withKey("Janela de zoom para escrever", "view.zoomWriter")}>Janela de zoom</button>
+        {mode === "bar" ? (
+          <MoreMenu label="Assistência" active={[t.recognize, t.holdShape, t.scribbleErase].filter(Boolean).length}>
+            <Toggle on={t.recognize} onChange={(v) => t.set({ recognize: v })} label="Reconhecer formas" hint={withKey("Traços viram formas limpas", "tool.recognize")} />
+            <Toggle on={t.holdShape} onChange={(v) => t.set({ holdShape: v })} label="Segurar no fim vira forma" hint="Pare a caneta meio segundo no fim do traço: vira linha, círculo, retângulo…" />
+            <Toggle on={t.scribbleErase} onChange={(v) => t.set({ scribbleErase: v })} label="Rabisco apaga" hint="Rabisque em vai-e-vem por cima de algo para apagar" />
+            <div className="mb-sep" />
+            <button className="ob-pop-item" onClick={() => runCommand("view.zoomWriter")}>Janela de zoom<kbd>{shortcutOf("view.zoomWriter") ?? ""}</kbd></button>
+          </MoreMenu>
+        ) : (
+          <>
+          <button className={t.recognize ? "chip on" : "chip"} aria-pressed={t.recognize} onClick={() => t.set({ recognize: !t.recognize })} title={withKey("Reconhecer formas", "tool.recognize")}>Reconhecer formas</button>
+          <button className={t.holdShape ? "chip on" : "chip"} aria-pressed={t.holdShape} onClick={() => t.set({ holdShape: !t.holdShape })} title="Pare a caneta no fim do traço por meio segundo: vira linha, círculo, retângulo…">Segurar = forma</button>
+          <button className={t.scribbleErase ? "chip on" : "chip"} aria-pressed={t.scribbleErase} onClick={() => t.set({ scribbleErase: !t.scribbleErase })} title="Rabisque em vai-e-vem por cima de algo para apagar">Rabisco apaga</button>
+          <button className="chip" onClick={() => runCommand("view.zoomWriter")} title={withKey("Janela de zoom para escrever", "view.zoomWriter")}>Janela de zoom</button>
+          </>
+        )}
         {mode === "panel" && <button className="chip" onClick={() => showPanel("brushes")}>Personalizar pincéis…</button>}
       </>
     );
@@ -382,7 +429,7 @@ export function OptionsBar() {
     <div className="optionsbar" role="toolbar" aria-label={`Opções: ${name}`} data-text-ui={editing ? "" : undefined}>
       <button className="ob-name" onClick={() => showPanel("props")} title="Abrir o painel Propriedades">{name}</button>
       <span className="vsep" aria-hidden="true" />
-      <div className="ob-body">{hasSel && !editing ? <SelectionOptions mode="bar" /> : <ToolOptions mode="bar" />}</div>
+      <div className="ob-body" onWheel={(e) => { const el = e.currentTarget; if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) el.scrollLeft += e.deltaY; }}>{hasSel && !editing ? <SelectionOptions mode="bar" /> : <ToolOptions mode="bar" />}</div>
       <span className="ob-fill" />
       <button className="btn sm" onClick={() => useDoc.getState().undo()} aria-label="Desfazer" title={withKey("Desfazer", "edit.undo")}><Icon size={18}><path d="M9 14L4 9l5-5" /><path d="M4 9h10a6 6 0 010 12h-3" /></Icon></button>
       <button className="btn sm" onClick={() => useDoc.getState().redo()} aria-label="Refazer" title={withKey("Refazer", "edit.redo")}><Icon size={18}><path d="M15 14l5-5-5-5" /><path d="M20 9H10a6 6 0 000 12h3" /></Icon></button>

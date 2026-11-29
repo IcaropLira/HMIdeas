@@ -43,6 +43,8 @@ export interface InputConfig {
   /** Retorna a ferramenta ativa: "pen" desenha, "hand" só move. */
   getTool(): string;
   getFingerDraws(): boolean;
+  /** 0.21: vista girada/espelhada (CSS no contêiner do canvas). Os pontos são desfeitos dessa transformação. */
+  getView?(): { rot: number; flip: boolean };
 }
 
 /** Depois de ver uma caneta, ignora toques por este tempo (rejeição de palma simples). */
@@ -100,10 +102,34 @@ export class InputController {
   private prevent = (e: Event) => e.preventDefault();
   private refreshRect = () => (this.rect = this.el.getBoundingClientRect());
 
+  /** Ponto da janela → coordenadas do canvas (desfaz o giro/espelho da vista). */
+  toLocal(cx: number, cy: number): { x: number; y: number } {
+    const v = this.cfg.getView?.();
+    if (!v || (!v.rot && !v.flip)) return { x: cx - this.rect.left, y: cy - this.rect.top };
+    const w = this.el.offsetWidth, h = this.el.offsetHeight;
+    let dx = cx - (this.rect.left + this.rect.width / 2), dy = cy - (this.rect.top + this.rect.height / 2);
+    const a = (-v.rot * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a);
+    [dx, dy] = [dx * c - dy * sn, dx * sn + dy * c];
+    if (v.flip) dx = -dx;
+    return { x: dx + w / 2, y: dy + h / 2 };
+  }
+
+  /** Deslocamento da tela → deslocamento no canvas (giro/espelho). */
+  private toLocalDelta(dx: number, dy: number): { x: number; y: number } {
+    const v = this.cfg.getView?.();
+    if (!v || (!v.rot && !v.flip)) return { x: dx, y: dy };
+    const a = (-v.rot * Math.PI) / 180, c = Math.cos(a), sn = Math.sin(a);
+    let x = dx * c - dy * sn;
+    const y = dx * sn + dy * c;
+    if (v.flip) x = -x;
+    return { x, y };
+  }
+
   private sample(e: PointerEvent): Sample {
+    const L = this.toLocal(e.clientX, e.clientY);
     return {
-      x: e.clientX - this.rect.left,
-      y: e.clientY - this.rect.top,
+      x: L.x,
+      y: L.y,
       clientX: e.clientX,
       clientY: e.clientY,
       // Mouse reporta 0.5 com botão pressionado; caneta reporta pressão real.
@@ -263,13 +289,13 @@ export class InputController {
   private onWheel = (e: WheelEvent) => {
     e.preventDefault();
     this.refreshRect();
-    const cx = e.clientX - this.rect.left;
-    const cy = e.clientY - this.rect.top;
+    const { x: cx, y: cy } = this.toLocal(e.clientX, e.clientY);
     if (e.ctrlKey || e.metaKey) {
       // Ctrl+scroll e pinça do trackpad chegam como wheel com ctrlKey.
       this.h.zoom(Math.exp(-e.deltaY * 0.01), cx, cy);
     } else {
-      this.h.pan(-e.deltaX, -e.deltaY);
+      const d = this.toLocalDelta(-e.deltaX, -e.deltaY);
+      this.h.pan(d.x, d.y);
     }
   };
 }

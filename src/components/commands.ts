@@ -27,7 +27,7 @@ import { isLinear } from "../core/model";
 import { connectedVertex, isVertex, useEdgeLabel, useGraphTool } from "../core/graphEdit";
 import { editSelectedBlock } from "../core/blockView";
 import { usePageEdit } from "../core/pageEdit";
-import { deleteSelection, duplicateSelection, editSelectedText, goPage, nudgeSelection, selectAll } from "../core/actions";
+import { applyColor, deleteSelection, duplicateSelection, editSelectedText, goPage, nudgeSelection, selectAll } from "../core/actions";
 import {
   addChildToSelection, addSiblingToSelection, collapseMap, connectSelection, editSelectedLabel, fitToSelection,
   selectNeighbor, toggleCollapseSelection, ungroupSelection as unframeSelection, wrapSelectionInFrame,
@@ -227,6 +227,11 @@ function buildCommands(): Command[] {
     { id: "view.zoom100", cat: "Exibir", label: "Zoom 100%", keys: ["Ctrl+0"], run: () => useView.getState().setCamera(defaultCamera()) },
     { id: "view.fitAll", cat: "Exibir", label: "Ver tudo", keys: ["Shift+1"], run: () => fitToSelection(true) },
     { id: "view.fitSel", cat: "Exibir", label: "Ver a seleção", keys: ["Shift+2"], run: () => fitToSelection(false) },
+    { id: "view.rotLeft", cat: "Exibir", label: "Girar a tela para a esquerda", keys: ["Alt+Shift+["], repeat: true, run: () => { const v = useView.getState(); v.setView({ rot: v.rot - 15 }); } },
+    { id: "view.rotRight", cat: "Exibir", label: "Girar a tela para a direita", keys: ["Alt+Shift+]"], repeat: true, run: () => { const v = useView.getState(); v.setView({ rot: v.rot + 15 }); } },
+    { id: "view.rotReset", cat: "Exibir", label: "Tela reta (zerar giro)", keys: ["Alt+Shift+0"], run: () => useView.getState().setView({ rot: 0 }) },
+    { id: "view.flip", cat: "Exibir", label: "Espelhar a tela", keys: ["Alt+Shift+M"], checked: () => useView.getState().flip, run: () => useView.getState().setView({ flip: !useView.getState().flip }) },
+    { id: "color.swap", cat: "Ferramentas", label: "Trocar cor principal e secundária", keys: ["X"], run: () => { const t = useTool.getState(); const a = t.color; applyColor(t.color2, { remember: false }); t.set({ color2: a }); } },
     { id: "view.focus", cat: "Exibir", label: "Modo foco", keys: ["Ctrl+."], checked: () => useTheme.getState().focus, run: () => useTheme.getState().setFocus(!useTheme.getState().focus) },
     { id: "view.snapGrid", cat: "Exibir", label: "Encaixar na grade", keys: ["Ctrl+'"], checked: () => useTool.getState().snapGrid, run: () => useTool.getState().set({ snapGrid: !useTool.getState().snapGrid }) },
     { id: "view.smartGuides", cat: "Exibir", label: "Guias inteligentes", keys: ["Ctrl+;"], checked: () => useTool.getState().smartGuides, run: () => useTool.getState().set({ smartGuides: !useTool.getState().smartGuides }) },

@@ -14,6 +14,7 @@ export function dropTargetAt(x: number, y: number, L: Layout, drag: { kind: "ite
   const insetB = parseFloat(getComputedStyle(document.body).getPropertyValue("--insetB")) || 0;
   const insetL = parseFloat(getComputedStyle(document.body).getPropertyValue("--insetL")) || 0;
   const insetR = parseFloat(getComputedStyle(document.body).getPropertyValue("--insetR")) || 0;
+  const insetT = parseFloat(getComputedStyle(document.body).getPropertyValue("--insetT")) || 0;
   // 1) perto de uma barra: entra nela, na posição do ponteiro
   let best: { bar: Bar; el: HTMLElement; d: number } | null = null;
   for (const el of document.querySelectorAll<HTMLElement>("[data-bar]")) {
@@ -48,7 +49,7 @@ export function dropTargetAt(x: number, y: number, L: Layout, drag: { kind: "ite
     return { target: { kind: "into", bar: bar.id, index, vertical: orient }, hint: `into:${bar.id}:${index}` };
   }
   // 2) bordas da tela: barra nova encaixada naquele lado
-  const side: Side | null = x < EDGE + insetL ? "left" : x > vw - EDGE - insetR ? "right" : y > vh - insetB - EDGE ? "bottom" : null;
+  const side: Side | null = x < EDGE + insetL ? "left" : x > vw - EDGE - insetR ? "right" : y > vh - insetB - EDGE ? "bottom" : y < insetT + EDGE ? "top" : null;
   if (side) return { target: { kind: "dock", side }, hint: `dock:${side}` };
   // 3) solto no meio: barra flutuante onde o ponteiro está
   return { target: { kind: "float", x: x - 24, y: y - 24, vertical: true }, hint: "float" };

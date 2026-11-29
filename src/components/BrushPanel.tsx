@@ -25,7 +25,7 @@ export function BrushPanel() {
   const bump = () => refresh((v) => v + 1);
   const [q, setQ] = useState("");
   const norm = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const brushes = listBrushes().filter((b) => !q.trim() || norm(`${b.label} ${b.group ?? ""} ${b.hint}`).includes(norm(q.trim())));
+  const brushes = listBrushes().filter((b) => !q.trim() || norm(`${b.label} ${b.group ?? ""} ${b.tags ?? ""} ${b.hint}`).includes(norm(q.trim())));
   const current = getBrush(activeBrushId(t)); // a borracha usa a mesma biblioteca (ver `pickBrush`)
   const custom = customBrushes();
   const editable = !isNativeBrush(current.id);

@@ -32,6 +32,7 @@ import { ToolGroupBtn, ToolItem } from "./ToolGroup";
 import { usePalette, withKey } from "./commands";
 import { TextPanelBody } from "./TextControls";
 import { listBrushes } from "../core/brushes";
+import { isPackBrush } from "../core/brushPack";
 import { useTheme } from "../core/theme";
 import { addAttachmentFile, pasteFromButton, worldPoint } from "./clipboard";
 
@@ -222,7 +223,7 @@ export function Toolbar() {
   // Cada BLOQUINHO (item) é uma ferramenta ou um botão; o usuário monta as barras arrastando-os (core/layout.ts).
   const items: Record<ItemId, ReactNode> = {
     select: <ToolGroupBtn group="select" label="Seleção" items={[ti("select", "Selecionar", ICON.select), ti("lasso", "Laço", ICON.lasso)]} />,
-    pen: <ToolGroupBtn group="pen" label="Caneta e pincéis" items={listBrushes().map((b) => ({
+    pen: <ToolGroupBtn group="pen" label="Caneta e pincéis" items={listBrushes().filter((b) => !isPackBrush(b.id)).map((b) => ({
       id: b.id, label: b.label, icon: BRUSH_ICON[b.id] ?? ICON.pen, cmd: `brush.${b.id}`,
       active: t.tool === "pen" && t.brush === b.id, run: () => { t.setTool("pen"); t.setBrush(b.id); },
     }))} />,

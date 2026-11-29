@@ -20,7 +20,7 @@ import { defaultCamera, zoomAt } from "../core/camera";
 import {
   KeyScope, KeyedCommand, buildIndex, comboFromEvent, keysFor, prettyCombo, useKeymap,
 } from "../core/keymap";
-import { ToolId, selectActivePage, useDoc, useSel, useTool, useView } from "../core/store";
+import { ToolId, activeBrushId, pickBrush, selectActivePage, useDoc, useSel, useTool, useView } from "../core/store";
 import { useUI } from "../core/ui";
 import { useTheme } from "../core/theme";
 import { isLinear } from "../core/model";
@@ -37,7 +37,7 @@ import {
   selectSameType, selectedGroup, showAll, ungroupSelectionGroups, unlockAll,
 } from "../core/groupActions";
 import { alignSelection, arrangeGrid, arrangeSelection, centerOnScreen, distributeSelection, equalizeSelection, flipSelection, rotateSelection } from "../core/alignActions";
-import { listBrushes } from "../core/brushes";
+import { brushUse, listBrushes } from "../core/brushes";
 import { downloadDoc } from "../core/serialize";
 import { PANELS, PanelId, isShowing } from "../core/docking";
 import { PRESETS, showPanel, togglePanelCmd, useWorkspace } from "../core/workspace";
@@ -390,8 +390,8 @@ function buildCommands(): Command[] {
   for (const b of listBrushes()) {
     c.push({
       id: `brush.${b.id}`, cat: "Pincéis", label: `Pincel: ${b.label}`,
-      checked: () => useTool.getState().tool === "pen" && useTool.getState().brush === b.id,
-      run: () => { const t = useTool.getState(); t.setTool("pen"); t.setBrush(b.id); },
+      checked: () => (brushUse(b) ? activeBrushId() === b.id : useTool.getState().tool === "pen" && useTool.getState().brush === b.id),
+      run: () => { if (brushUse(b)) { pickBrush(b.id); return; } const t = useTool.getState(); t.setTool("pen"); t.setBrush(b.id); },
     });
   }
   return c;

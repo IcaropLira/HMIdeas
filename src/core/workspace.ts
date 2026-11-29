@@ -103,7 +103,7 @@ export const PRESETS: { id: PresetId; name: string; hint: string; make: () => Om
       look: { theme: "clipstudio", accent: "blue" },
       toolbar: makeLayout({ left: [["hand", "select", "pen", "eraser", "blur", "fill", "gradient", "picker", "shape", "line", "text", "ruler", "liquify", "tape"], ["colorchips", "toolsliders"]] }),
       dock: dockOf({
-        left: { size: 256, stacks: [{ panels: ["subtools"], size: 1.25 }, { panels: ["toolprops"], size: 1.2 }, { panels: ["brushsize"], size: 0.72 }, { panels: ["colorwheel", "colors"], size: 0.95 }] },
+        left: { size: 256, stacks: [{ panels: ["subtools"], size: 1.7 }, { panels: ["toolprops"], size: 1.0 }, { panels: ["brushsize"], size: 0.6 }, { panels: ["colorwheel", "colors"], size: 0.95 }] },
         right: { size: 268, stacks: [{ panels: ["navigator"], size: 0.72 }, { panels: ["layerprops"], size: 0.42 }, { panels: ["layers", "history"], size: 1.5 }] },
       }),
     }),

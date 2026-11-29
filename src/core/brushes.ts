@@ -58,7 +58,17 @@ export interface OutlineBrush {
   defaultWidth?: number;
   /** Categoria no painel (0.20): pincéis do Clip Studio ficam juntos. */
   group?: string;
+  /** 0.32: palavras extras para a busca do painel (nomes em inglês, sinônimos). */
+  tags?: string;
+  /** 0.32: o pincel é de outra ferramenta. Escolher ele troca para a borracha ou para o desfocar/esfumar. */
+  use?: BrushUse;
 }
+
+/** Ferramenta de um pincel que não pinta: borracha, desfocar ou esfumar (ver `pickBrush` em core/store.ts). */
+export type BrushUse = "eraser" | "blur" | "smudge";
+const BRUSH_USES: BrushUse[] = ["eraser", "blur", "smudge"];
+/** `use` validado (presets importados podem trazer qualquer coisa). */
+export const brushUse = (b: Pick<Brush, "use">): BrushUse | undefined => (BRUSH_USES.includes(b.use as BrushUse) ? b.use : undefined);
 
 export type Brush = OutlineBrush;
 

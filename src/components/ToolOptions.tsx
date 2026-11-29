@@ -7,8 +7,8 @@ import { CATEGORIES, ElCategory } from "../core/handwriting";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ARROW_HEADS, ArrowHead, HirakuElement, LineStyle, isLinear } from "../core/model";
-import { activeEngineCfg, pickBrush, selectActivePage, useDoc, useSel, useTool } from "../core/store";
-import { Brush, getBrush, listBrushes } from "../core/brushes";
+import { activeEngineCfg, selectActivePage, useDoc, useSel, useTool } from "../core/store";
+import { Brush, brushUse, getBrush, listBrushes } from "../core/brushes";
 import { BrushPreview } from "./BrushPreview";
 import { applyColor } from "../core/actions";
 import { useGraphTool } from "../core/graphEdit";
@@ -74,7 +74,7 @@ function BrushPicker({ wide = false }: { wide?: boolean }) {
   const b = getBrush(t.brush);
   const prev = (x: Brush) => <BrushPreview brush={x} color={t.color} width={t.width} sens={t.pressureSens} taper={t.taper} opacity={t.opacity} cfg={cfg} />;
   const groups = new Map<string, Brush[]>();
-  for (const x of listBrushes()) { const g = x.group ?? "Pincéis"; if (!groups.has(g)) groups.set(g, []); groups.get(g)!.push(x); }
+  for (const x of listBrushes()) { if (brushUse(x)) continue; /* borrachas e esfumar ficam na biblioteca */ const g = x.group ?? "Pincéis"; if (!groups.has(g)) groups.set(g, []); groups.get(g)!.push(x); }
   return (
     <>
       <button ref={pop.btn} type="button" className={"brush-btn" + (wide ? " wide" : "") + (pop.at ? " open" : "")} aria-haspopup="listbox" aria-expanded={!!pop.at}
@@ -272,7 +272,7 @@ export function ToolOptions({ mode }: { mode: Mode }) {
     return (
       <>
         <Field label="Pincel" mode={mode}>
-          <select className="ob-select" aria-label="Pincel da borracha" value={t.eraserMode === "brush" ? t.eraserBrush : ""} onChange={(e) => e.target.value && pickBrush(e.target.value)}>
+          <select className="ob-select" aria-label="Pincel da borracha" value={t.eraserMode === "brush" ? t.eraserBrush : ""} onChange={(e) => e.target.value && t.set({ eraserBrush: e.target.value, eraserMode: "brush" })}>
             {t.eraserMode !== "brush" && <option value="">—</option>}
             {listBrushes().map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
           </select>
@@ -368,7 +368,7 @@ export function ToolOptions({ mode }: { mode: Mode }) {
     return (
       <>
         <Field label="Pincel" mode={mode}>
-          <select className="ob-select" aria-label="Pincel do desfocar e esfumar" value={t.blurBrush} onChange={(e) => pickBrush(e.target.value)}>
+          <select className="ob-select" aria-label="Pincel do desfocar e esfumar" value={t.blurBrush} onChange={(e) => { const u = brushUse(getBrush(e.target.value)); t.set({ blurBrush: e.target.value, ...(u === "blur" || u === "smudge" ? { blurMode: u } : {}) }); }}>
             {listBrushes().map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
           </select>
         </Field>

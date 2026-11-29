@@ -2108,3 +2108,8 @@ html[data-ws="goodnotes"] .bars-top > .tbar:nth-child(2) .pb-add { color: #8a8a9
 
 /* deformar (0.25) */
 .warpbar { position: fixed; z-index: 29; top: calc(var(--insetT, 0px) + 12px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 6px 8px; background: var(--chrome); border: 1px solid var(--line); border-radius: calc(14px * var(--rs, 1)); box-shadow: var(--shadow); }
+
+.td-ver { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 4px; padding: 6px 8px; border-radius: calc(8px * var(--rs, 1)); }
+.td-ver:hover { background: var(--surface-2); }
+.td-ver div { display: flex; flex-direction: column; min-width: 0; font-size: 13px; }
+.td-ver small { color: var(--ink-soft); font-size: 11px; }

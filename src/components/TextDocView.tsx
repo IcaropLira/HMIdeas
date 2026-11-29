@@ -7,11 +7,13 @@ import { useDoc } from "../core/store";
 import { useUI } from "../core/ui";
 import { BLOCK_COLORS, mix, type SubPage } from "../core/blocks";
 import { flattenPage, moveSubpage, newSubId, removeSubpages } from "../core/pageTree";
-import { lookOf, outlineOf, replaceAll, searchText, textStats, textToHtml, textToMarkdown, textToPlain, type TextDoc, type TextLook } from "../core/textDoc";
-import { commitText, downloadText, flushText, isTextDoc, printHtml, updateText, useTextView } from "./textDocActions";
+import { addVersion, lookOf, outlineOf, removeVersion, replaceAll, restoreVersion, searchText, textStats, textToHtml, textToMarkdown, textToPlain, wantsAutoVersion, type TextDoc, type TextLook } from "../core/textDoc";
+import { textToDocx } from "../core/docx";
+import { pageWords } from "../core/pageTree";
+import { commitText, downloadBytes, downloadText, flushText, isTextDoc, printHtml, updateText, useTextView } from "./textDocActions";
 
 const EMOJIS = "📄 📝 📚 💡 🎯 📌 🧠 🗺️ ✨ 🔥 ⭐ 📅 🎨 🎬 🧪 💰 🗓️ ✅ ❓ 💬 🚀 🏠 🌱 🎵 📷 🧩 ⚙️ 🔑 💎 🏆 📖 ✏️ 🧭 📰 🎓 🌙".split(" ");
-type Side = "pages" | "outline" | "find" | null;
+type Side = "pages" | "outline" | "find" | "versions" | null;
 
 // ícones (traço 24×24)
 const I = {
@@ -27,7 +29,7 @@ const I = {
   bul: <><circle cx="5" cy="7" r="1.3" /><circle cx="5" cy="12" r="1.3" /><circle cx="5" cy="17" r="1.3" /><path d="M9 7h11M9 12h11M9 17h11" /></>,
   num: <><path d="M4 5h2v5M4 10h3M4 14h3l-3 4h3" /><path d="M10 7h10M10 12h10M10 17h10" /></>,
   todo: <><rect x="3" y="4" width="6" height="6" rx="1" /><path d="M4.5 7l1.2 1.2L8 5.6" /><rect x="3" y="14" width="6" height="6" rx="1" /><path d="M12 7h9M12 17h9" /></>,
-  quote: <><path d="M5 17V12a5 5 0 015-5M14 17v-5a5 5 0 015-5" /></>,
+  quote: <path d="M6 7h4v4l-2 6H5.5l2-6H6zM14 7h4v4l-2 6h-2.5l2-6H14z" />,
   callout: <><rect x="3" y="5" width="18" height="14" rx="3" /><path d="M8 10h.01M11 10h6M8 14h8" /></>,
   table: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M3 15h18M9 5v14M15 5v14" /></>,
   div: <path d="M3 12h18" />,
@@ -43,6 +45,7 @@ const I = {
   plus: <path d="M12 5v14M5 12h14" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
   focus: <><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></>,
+  history: <><path d="M3 12a9 9 0 103-6.7L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></>,
 };
 
 function Btn({ ic, label, on, onClick, children }: { ic?: ReactNode; label: string; on?: boolean; onClick: () => void; children?: ReactNode }) {
@@ -141,6 +144,14 @@ function Editor({ text, sub }: { text: TextDoc; sub: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // versões automáticas: a cada 10 min de edição e ao sair do editor
+  useEffect(() => {
+    const auto = () => { flushText(); const t = live(); if (t && wantsAutoVersion(t, Date.now())) commitText((x) => addVersion(x, Date.now())); };
+    const id = setInterval(auto, 60_000);
+    return () => { clearInterval(id); auto(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // trocou de página ou o conteúdo mudou por fora (desfazer, substituir): recarrega
   useEffect(() => {
     if (!pb.current || md === lastMd.current) return;
@@ -191,12 +202,13 @@ function Editor({ text, sub }: { text: TextDoc; sub: string }) {
     commitText((x) => removeSubpages(x, pid).spec);
   };
   const name = text.title || "documento";
-  const exportAs = (k: "md" | "html" | "txt" | "print") => {
+  const exportAs = (k: "md" | "html" | "txt" | "print" | "docx") => {
     flushText();
     const t = live() ?? text;
     if (k === "md") downloadText(name, textToMarkdown(t), "text/markdown", ".md");
     else if (k === "txt") downloadText(name, textToPlain(t), "text/plain", ".txt");
     else if (k === "html") downloadText(name, textToHtml(t, look), "text/html", ".html");
+    else if (k === "docx") downloadBytes(name, textToDocx(t, look), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx");
     else printHtml(textToHtml(t, look));
     setPop(null);
   };
@@ -243,6 +255,7 @@ function Editor({ text, sub }: { text: TextDoc; sub: string }) {
         {sideBtn("pages", I.pages, "Páginas")}
         {sideBtn("outline", I.outline, "Estrutura (títulos)")}
         {sideBtn("find", I.find, "Buscar e substituir (Ctrl+F)")}
+        {sideBtn("versions", I.history, "Versões")}
         <Btn ic={I.focus} label="Modo foco" on={focus} onClick={() => setFocus(!focus)} />
         <span className="td-pop-wrap">
           <Btn ic={I.look} label="Aparência do texto" on={pop === "look"} onClick={() => setPop(pop === "look" ? null : "look")} />
@@ -253,7 +266,8 @@ function Editor({ text, sub }: { text: TextDoc; sub: string }) {
           {pop === "export" && (
             <div className="td-pop td-menu">
               <button onClick={() => exportAs("print")}><b>PDF</b><small>imprimir / salvar como PDF</small></button>
-              <button onClick={() => exportAs("html")}><b>.html</b><small>abre no navegador e no Word</small></button>
+              <button onClick={() => exportAs("docx")}><b>.docx</b><small>editores de texto (títulos, listas, tabelas, imagens)</small></button>
+              <button onClick={() => exportAs("html")}><b>.html</b><small>abre no navegador e em editores de texto</small></button>
               <button onClick={() => exportAs("md")}><b>.md</b><small>Markdown (Manager)</small></button>
               <button onClick={() => exportAs("txt")}><b>.txt</b><small>texto puro</small></button>
               <hr />
@@ -340,6 +354,21 @@ function Editor({ text, sub }: { text: TextDoc; sub: string }) {
                 </div>
               </>
             )}
+            {side === "versions" && (
+              <>
+                <div className="td-side-head"><b>Versões</b><Btn ic={I.plus} label="Guardar versão agora" onClick={() => { flushText(); commitText((t) => addVersion(t, Date.now(), "Guardada à mão")); useUI.getState().showToast("Versão guardada."); }} /></div>
+                <div className="td-list">
+                  {[...(text.versions ?? [])].reverse().map((v) => (
+                    <div key={v.at} className="td-ver">
+                      <div><b>{new Date(v.at).toLocaleString("pt-BR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</b><small>{v.label ?? "Automática"} · {v.words} palavras</small></div>
+                      <button className="chip sm" onClick={() => { flushText(); commitText((t) => restoreVersion(t, v.at, Date.now())); go(""); useUI.getState().showToast("Versão restaurada (Ctrl+Z desfaz)."); }}>Restaurar</button>
+                      <button className="td-mini" style={{ opacity: 1 }} aria-label="Apagar versão" title="Apagar versão" onClick={() => commitText((t) => removeVersion(t, v.at))}>×</button>
+                    </div>
+                  ))}
+                  {!text.versions?.length && <p className="td-empty"><Icon size={28}>{I.history}</Icon><span>As versões são guardadas sozinhas a cada 10 min de edição e ao sair. Toque em ＋ para guardar agora.</span></p>}
+                </div>
+              </>
+            )}
             {side === "find" && (
               <div className="td-find">
                 <div className="td-side-head"><b>Buscar</b></div>
@@ -389,6 +418,7 @@ function Editor({ text, sub }: { text: TextDoc; sub: string }) {
       </div>
 
       <footer className="td-status">
+        <span title="Palavras nesta página">Página: {pageWords(md).toLocaleString("pt-BR")}</span>
         <span title="Palavras no documento inteiro">{stats.words.toLocaleString("pt-BR")} palavras</span>
         <span>{stats.chars.toLocaleString("pt-BR")} caracteres</span>
         <span title="Tempo de leitura (220 palavras/min)">≈ {stats.minutes} min</span>

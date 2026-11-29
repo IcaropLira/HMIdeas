@@ -195,10 +195,10 @@ export function PageEditor() {
           <div className="pe-topline">
             <span className="pe-crumbs">{crumbs.map((c, i) => i === crumbs.length - 1 ? <b key={c.id || "m"}>{c.title}</b> : <span key={c.id || "m"}><button className="pe-crumb" onClick={() => usePageEdit.getState().go(c.id)}>{c.title}</button> / </span>)}</span>
             <span className="pe-status">Salvo no quadro · {words} palavras</span>
-            <button className="chip sm" onClick={() => { void navigator.clipboard?.writeText(md); useUI.getState().showToast("Markdown copiado: cole no Hiraku Comic Manager ou no Obsidian."); }} title="Copiar o Markdown desta página">⎘ Copiar</button>
+            <button className="chip sm" onClick={() => { void navigator.clipboard?.writeText(md); useUI.getState().showToast("Markdown copiado: cole no Hiraku Comic Manager ou em outro editor de Markdown."); }} title="Copiar o Markdown desta página">⎘ Copiar</button>
             <button className="chip sm" onClick={() => download(title || "pagina", md)} title="Baixar esta página como .md">⤓ .md</button>
             {spec.pages.length > 0 && <button className="chip sm" onClick={exportAll} title="Baixar a página com todas as subpáginas (em toggles) num só .md">⤓ Tudo</button>}
-            <button className="chip sm" onClick={importMd} title="Trazer um .md (do Manager, Obsidian…) para esta página">⤒ Importar</button>
+            <button className="chip sm" onClick={importMd} title="Trazer um .md (do Manager ou de outro editor) para esta página">⤒ Importar</button>
             <button className="chip sm" onClick={() => setFocus(!focus)} title="Esconde a lista de páginas">{focus ? "▤ Lista" : "⤢ Foco"}</button>
             <button className="btn sm" onClick={close} aria-label="Fechar página" title="Fechar (Esc)"><Icon size={18}><path d="M6 6l12 12M18 6L6 18" /></Icon></button>
           </div>

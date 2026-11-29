@@ -48,7 +48,7 @@ export async function importSutFiles(files: File[]): Promise<{ brushes: Brush[];
       const r = parseSut(new Uint8Array(await f.arrayBuffer()));
       if (r.tip) registerAsset(r.tip.id, await toDataUrl(r.tip.png));
       if (r.texture) registerAsset(r.texture.id, await toDataUrl(r.texture.png));
-      const added = importBrushes([{ ...r.brush, group: "Clip Studio (importados)" }], []);
+      const added = importBrushes([{ ...r.brush, group: "Importados (.sut)" }], []);
       brushes.push(...added);
       for (const n of r.notes) notes.push(`${r.brush.label}: ${n}`);
     } catch (e) {

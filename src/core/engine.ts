@@ -39,22 +39,22 @@ export interface EngineDef { id: EngineId; label: string; like: string; hint: st
 
 export const ENGINES: EngineDef[] = [
   {
-    id: "fluid", label: "Fluido", like: "GoodNotes / Notability",
+    id: "fluid", label: "Fluido", like: "Para notas e escrita",
     hint: "Prioriza a fluidez: fita vetorial lisa, filtro adaptativo que quase não atrasa, entrada suave (sem bolinha no começo) e leve afinamento com a velocidade, como tinta.",
     cfg: { render: "ribbon", stabilizer: "adaptive", stabBoost: 0.15, catchUp: true, curve: "soft", rampIn: 1.6, speedSize: -0.25, postSmooth: 0.5, pressureOpacity: 0 },
   },
   {
-    id: "krita", label: "Krita", like: "Motor de pixel do Krita",
-    hint: "Carimbos com espaçamento, suavização ponderada pela distância (a do Krita) e pressão linear. Ótimo para desenho e pintura.",
+    id: "krita", label: "Carimbo", like: "Pintura com carimbos",
+    hint: "Carimbos com espaçamento, suavização ponderada pela distância e pressão linear. Ótimo para desenho e pintura.",
     cfg: { render: "dab", stabilizer: "weighted", stabBoost: 0.1, catchUp: true, curve: "linear", rampIn: 0.5, speedSize: 0, postSmooth: 0, pressureOpacity: 0 },
   },
   {
-    id: "photoshop", label: "Photoshop", like: "Pincel redondo + suavização",
+    id: "photoshop", label: "Firme", like: "Pincel redondo + corda",
     hint: "Carimbos e a suavização de \"corda puxada\": a ponta só anda quando o cursor se afasta mais que o raio da corda. Linhas retas e firmes.",
     cfg: { render: "dab", stabilizer: "string", stabBoost: 0.1, catchUp: true, curve: "linear", rampIn: 0.4, speedSize: 0, postSmooth: 0, pressureOpacity: 0 },
   },
   {
-    id: "csp", label: "Clip Studio", like: "Caneta/pincel do CSP",
+    id: "csp", label: "Painting", like: "Lineart limpo",
     hint: "Estabilização por média das últimas amostras + pós-correção, curva de pressão em S. Lineart limpo para HQ e mangá.",
     cfg: { render: "dab", stabilizer: "window", stabBoost: 0.2, catchUp: true, curve: "s", rampIn: 0.8, speedSize: 0, postSmooth: 0.35, pressureOpacity: 0 },
   },
@@ -64,10 +64,10 @@ export const engineDef = (id: EngineId) => ENGINES.find((e) => e.id === id) ?? E
 
 export const STABILIZERS: { id: Stabilizer; label: string; hint: string }[] = [
   { id: "none", label: "Nenhum", hint: "A ponta cola no cursor" },
-  { id: "adaptive", label: "Adaptativo", hint: "Filtro One Euro: liso devagar, sem atraso rápido (GoodNotes)" },
-  { id: "weighted", label: "Ponderado", hint: "Média ponderada pela distância (Krita)" },
-  { id: "window", label: "Média", hint: "Média das últimas amostras (Krita estabilizador / CSP)" },
-  { id: "string", label: "Corda", hint: "Corda puxada: a ponta só anda além do raio (Photoshop / lazy nudge)" },
+  { id: "adaptive", label: "Adaptativo", hint: "Filtro One Euro: liso devagar, sem atraso rápido" },
+  { id: "weighted", label: "Ponderado", hint: "Média ponderada pela distância" },
+  { id: "window", label: "Média", hint: "Média das últimas amostras" },
+  { id: "string", label: "Corda", hint: "Corda puxada: a ponta só anda além do raio" },
 ];
 export const CURVES: { id: PressureCurve; label: string }[] = [
   { id: "linear", label: "Linear" }, { id: "soft", label: "Macia" }, { id: "firm", label: "Firme" }, { id: "s", label: "Em S" },

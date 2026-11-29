@@ -86,7 +86,7 @@ export const PRESETS: { id: PresetId; name: string; hint: string; make: () => Om
     }),
   },
   {
-    id: "clipstudio", name: "Clip Studio", hint: "Como o Clip Studio Paint: tema escuro, ferramentas à esquerda com subferramentas, propriedades, tamanho do pincel e roda de cores; navegador e camadas à direita",
+    id: "clipstudio", name: "Painting", hint: "Para pintar: tema escuro, ferramentas à esquerda com subferramentas, propriedades, tamanho do pincel e roda de cores; navegador e camadas à direita",
     make: () => ({
       chrome: FULL,
       look: { theme: "clipstudio", accent: "blue" },
@@ -98,7 +98,7 @@ export const PRESETS: { id: PresetId; name: string; hint: string; make: () => Om
     }),
   },
   {
-    id: "goodnotes", name: "GoodNotes", hint: "Como o GoodNotes: barra azul de ferramentas em cima, canetas, 3 espessuras e cores logo abaixo; só a folha no resto",
+    id: "goodnotes", name: "Notas", hint: "Para anotar: barra azul de ferramentas em cima, canetas, 3 espessuras e cores logo abaixo; só a folha no resto",
     make: () => ({
       chrome: { menubar: false, optionsbar: false, statusbar: false, pills: true },
       look: { theme: "goodnotes", accent: "blue" },
@@ -152,7 +152,12 @@ export function normalizeList(raw: any): Workspace[] {
     const n = normalizeWorkspace(w, `ws-${list.length}`);
     if (n && !seen.has(n.id)) { seen.add(n.id); list.push(n); }
   }
-  const out = PRESETS.map((p) => list.find((w) => w.id === p.id) ?? presetWorkspace(p.id));
+  // nomes antigos (marcas) das áreas prontas viram os novos (0.23); nome escolhido pelo usuário fica
+  const OLD: Record<string, string> = { "Clip Studio": "Painting", GoodNotes: "Notas" };
+  const out = PRESETS.map((p) => {
+    const w = list.find((x) => x.id === p.id);
+    return w ? (OLD[w.name] ? { ...w, name: p.name } : w) : presetWorkspace(p.id);
+  });
   return [...out, ...list.filter((w) => !PRESETS.some((p) => p.id === w.id))];
 }
 

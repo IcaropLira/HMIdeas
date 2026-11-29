@@ -47,6 +47,8 @@ import { zSelection } from "./LayersPanel";
 import { copyWithMark, pasteFromButton } from "./clipboard";
 import { insertBlock } from "./BlockGallery";
 import { clearRulers } from "./rulerActions";
+import { useTextDocGallery } from "./TextDocGallery";
+import { addTextToCurrent, isTextDoc, useTextView } from "./textDocActions";
 import { RULER_KINDS } from "../core/rulers";
 
 export type CmdCat =
@@ -148,6 +150,9 @@ function buildCommands(): Command[] {
   const c: Command[] = [
     // Arquivo
     { id: "file.new", cat: "Arquivo", label: "Novo documento…", keys: ["Ctrl+N"], run: () => openNewDocument() },
+    { id: "file.newText", cat: "Arquivo", label: "Novo documento de texto", keys: ["Alt+Shift+N"], keywords: "texto editor escrever artigo documento word", run: () => { useTextDocGallery.getState().set(true); } },
+    { id: "text.toggle", cat: "Exibir", label: "Alternar texto / quadro", keys: ["Ctrl+Alt+T"], when: () => isTextDoc(useDoc.getState().doc), run: () => { const v = useTextView.getState(); v.set({ open: !v.open }); } },
+    { id: "text.add", cat: "Arquivo", label: "Adicionar texto a este caderno", keys: [], keywords: "documento texto paginas", run: () => addTextToCurrent() },
     { id: "file.home", cat: "Arquivo", label: "Tela inicial (cadernos)", keys: ["Ctrl+Alt+H"], run: () => useUI.getState().setNotebooksOpen(true) },
     { id: "file.open", cat: "Arquivo", label: "Abrir arquivo .hiraku…", keys: ["Ctrl+O"], run: () => openInput("hm-open-input") },
     { id: "file.save", cat: "Arquivo", label: "Salvar arquivo .hiraku", keys: ["Ctrl+S"], run: () => downloadDoc(useDoc.getState().doc, useUI.getState().notebookName || "desenho") },
@@ -490,7 +495,10 @@ export function handleKey(e: KeyboardEvent): boolean {
   const list = index().get(combo);
   if (!list) return false;
   cancelModHold();
+  // documento de texto na tela: só os atalhos de arquivo e a paleta (os do quadro ficam desligados)
+  const textOpen = useTextView.getState().open && isTextDoc(useDoc.getState().doc);
   for (const c of list) {
+    if (textOpen && !c.id.startsWith("file.") && c.id !== "help.palette" && !c.id.startsWith("text.")) continue;
     if (e.repeat && !c.repeat) { e.preventDefault(); return true; }
     if (!inScope(c.scope)) continue;
     if (c.when && !c.when()) continue;

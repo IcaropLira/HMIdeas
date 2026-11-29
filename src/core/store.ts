@@ -17,7 +17,7 @@ export type EraserMode = "stroke" | "pixel" | "brush" | "soft" | "intersect";
 export const ERASER_MODES: [EraserMode, string, string][] = [
   ["stroke", "Traço inteiro", "Toca num traço e ele some inteiro"],
   ["pixel", "Só o trecho", "Corta só o pedaço que a borracha cobre (o traço continua vetorial)"],
-  ["brush", "Pincel", "Apaga com a ponta de um pincel, como no Photoshop/Clip Studio (só na camada ativa)"],
+  ["brush", "Pincel", "Apaga com a ponta de um pincel (só na camada ativa)"],
   ["soft", "Goma suave", "Borda macia que vai clareando aos poucos (só na camada ativa)"],
   ["intersect", "Até a interseção", "Apaga o trecho do traço até onde ele cruza outro traço"],
 ];

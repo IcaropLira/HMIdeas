@@ -144,7 +144,7 @@ const OUTLINE: OutlineBrush[] = [
     size: 8, thinning: 0.4, simThinning: 0, smoothing: 0.4, streamline: 0.2, taper: 0,
     round: true, opacity: 1, blend: "normal", minSize: 0.5, render: "dab", pressureOpacity: 0.8,
     tip: { spacing: 0.06, hardness: 0, flow: 0.06 },
-    hint: "Spray de borda macia: o fluxo baixo vai acumulando cor, como o aerógrafo do Photoshop e do Krita.",
+    hint: "Spray de borda macia: o fluxo baixo vai acumulando cor.",
   },
   {
     kind: "outline", id: "calligraphy", label: "Caligrafia",
@@ -158,7 +158,7 @@ const OUTLINE: OutlineBrush[] = [
     size: 3, thinning: 0.8, simThinning: 0.3, smoothing: 0.35, streamline: 0.15, taper: 0.4,
     round: true, opacity: 1, blend: "normal", minSize: 0.25, render: "dab", pressureOpacity: 0.35,
     tip: { spacing: 0.08, hardness: 0.7, flow: 0.8 },
-    hint: "Pincel redondo de pintura (Krita/Photoshop): tamanho e opacidade pela pressão, borda levemente macia.",
+    hint: "Pincel redondo de pintura: tamanho e opacidade pela pressão, borda levemente macia.",
   },
 ];
 

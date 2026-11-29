@@ -24,6 +24,11 @@ HM Ideas é um app próprio de quadro branco + caderno de anotações com caneta
 
 ## Regras de arquitetura
 
+0. **Sem nomes de marcas na interface** (0.23): nada de GoodNotes, Clip Studio, Photoshop, Krita, Excalidraw, Obsidian… em textos que o
+   usuário vê. Use nomes próprios: área "Notas" (id `goodnotes`), área/tema/motor "Painting" (ids `clipstudio`/`csp`), motores "Carimbo"
+   (`krita`) e "Firme" (`photoshop`). Os ids antigos ficam (compatibilidade); comentários de código podem citar a referência.
+   Prefira ícones e prévias a frases: dicas longas da barra de opções vão em `<Hint>` (um "i" que abre o texto).
+
 1. **Modelo ≠ render ≠ UI.** `src/core` é puro (sem Pixi, sem React). `src/render` só desenha o modelo.
    `src/components` só orquestra. Nunca altere o documento a partir do renderer.
 2. **Documento imutável.** Elementos nunca são mutados; toda edição cria um novo `HirakuDoc`
@@ -130,6 +135,9 @@ HM Ideas é um app próprio de quadro branco + caderno de anotações com caneta
 - [x] 0.22 (Réguas): linear, paralela, radial (linhas de foco), concêntrica, simetria (espelho e caleidoscópio até 12) e perspectiva de
   1/2/3 pontos; criar/ajustar/mover com a ferramenta Réguas (Shift+L), encaixe geral (Alt+1), desfazível e salvo na página
 - [ ] 0.22: réguas de curva/figura/olho de peixe, guias e encaixe das formas/linhas nas réguas; calibrar a tolerância da régua linear com caneta real
+- [x] 0.23 (Documentos de texto + nomes): documento só de texto com páginas/subpáginas, barra de formatação, estrutura, busca e
+  substituição, aparência da folha, exportar PDF/HTML/MD/TXT, 8 modelos com miniatura; nomes de marcas trocados na interface; dicas viram "i"
+- [ ] 0.23: exportar .docx; contagem de palavras por página; comentários e histórico de versões do texto
 - [ ] M3: **Reconhecimento de formas, escrita→texto, busca em manuscrito**, templates, adesivos, áudio
 
 ## Brushes (pincéis)
@@ -660,3 +668,21 @@ O dono NÃO baixa zip a cada mudança. Ele aplica **patches** com `npm run patch
 - Ferramenta `ruler` (Shift+L): arrastar no vazio cria (Shift trava 15°; toque cria uma de tamanho padrão), arrastar uma bolinha ajusta, arrastar
   a linha (ou o círculo da concêntrica) move. Arraste usa `previewRulers` + `endPreview` (um passo de desfazer). Régua escolhida em
   `useRulerUI` (fora do desfazer). Opções em `ToolOptions` (`RulerOptions`); comandos `ruler.*` (categoria "Réguas", menu Exibir).
+
+### Documentos de texto e nomes (0.23)
+- `core/textDoc.ts` (puro): `TextDoc` = o mesmo `SpecOf<"page">` do bloco Página + `look` (`font` serif/sans/mono, `size` 14–24, `width`,
+  `sheet`, `leading`), `cleanTextDoc`/`cleanLook`, `TEXT_TEMPLATES` (8) + `makeTextDoc`, `textStats`, `outlineOf`, `searchText` (sem acento),
+  `replaceAll` (exato, todas as páginas), `textToHtml` (subpáginas viram `<section>`, HTML escapado), `textToMarkdown` (toggles do Manager),
+  `textToPlain`. No documento: `HirakuDoc.text?` + `DocMeta.kind = "text"` (aditivos; `.hiraku` segue `version: 1`). O quadro continua por baixo.
+- `components/textDocActions.ts`: `useTextView` (aberto? página aberta — fora do desfazer), `updateText` (ao vivo; vira UM passo de desfazer
+  após 900 ms sem digitar), `flushText` (fecha o passo: antes de desfazer, trocar de página, exportar, sair), `commitText` (passo próprio),
+  `newTextDocument` (caderno novo pela ponte `createNotebookFromDoc`), `addTextToCurrent`, `printHtml` (iframe escondido → imprimir/PDF).
+- `components/TextDocView.tsx`: tela cheia (z 40; some com a Home aberta) com barra de cima (Home, trilha, desfazer, painéis, foco, aparência,
+  exportar, ver quadro), barra de formatação só de ícones, lateral Páginas/Estrutura/Busca e rodapé com palavras/caracteres/tempo de leitura.
+  Ctrl+Z/Y vão pelo histórico do documento (o desfazer nativo do contenteditable se perde a cada redesenho); Ctrl+F abre a busca.
+  Com o texto na tela, `handleKey` só deixa passar `file.*`, `text.*` e a paleta. No quadro de um documento de texto aparece a pílula "Texto".
+- `PageBlocks` ganhou a API da barra: `onCaret`, `current`, `turnCurrent`, `insertBlock`, `fmt`, `paint`, `indentCurrent`, `scrollToBlock`.
+- `components/TextDocGallery.tsx` (Alt+Shift+N, Home "Documento de texto…", menu Arquivo): modelos com miniatura (`TextPageThumb`, também
+  usada como capa do caderno de texto na Home).
+- Nomes: ver regra 0. `normalizeList` (workspace) troca os nomes antigos das áreas prontas só se o usuário não os renomeou; grupo de pincéis
+  importados antigo aparece como "Importados (.sut)".

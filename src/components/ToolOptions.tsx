@@ -4,7 +4,7 @@ import { ERASER_MODES } from "../core/store";
 import { EnginePicker } from "./EnginePicker";
 import { FavPens } from "./FavPens";
 import { CATEGORIES, ElCategory } from "../core/handwriting";
-import { ReactNode } from "react";
+import { ReactNode, useState } from "react";
 import { ARROW_HEADS, ArrowHead, HirakuElement, LineStyle, isLinear } from "../core/model";
 import { selectActivePage, useDoc, useSel, useTool } from "../core/store";
 import { getBrush, listBrushes } from "../core/brushes";
@@ -25,6 +25,22 @@ type Mode = "bar" | "panel";
 
 const COLORS = ["#1B2233", "#2F4B8F", "#C8372D", "#2F7D5B", "#D98A1F", "#7B4FB5"];
 const FILLS: (string | null)[] = [null, "#C9D6F2", "#F6D5D2", "#CFE8DB", "#F7E3BD", "#DDE1EA", "#FFFFFF"];
+
+/** Dica da ferramenta: um "i" com o texto no balão (antes era uma frase longa na barra). */
+function Hint({ children }: { children: ReactNode }) {
+  const txt = typeof children === "string" ? children : Array.isArray(children) ? children.join("") : String(children ?? "");
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  return (
+    <>
+      <button type="button" className={"ob-info" + (at ? " on" : "")} aria-label={txt} title={txt} aria-expanded={!!at}
+        onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setAt(at ? null : { x: Math.min(r.left, innerWidth - 300), y: r.bottom + 6 }); }}
+        onBlur={() => setAt(null)}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5h.01" /></svg>
+      </button>
+      {at && <div className="ob-balloon" role="tooltip" style={{ left: Math.max(8, at.x), top: at.y }}>{txt}</div>}
+    </>
+  );
+}
 
 function Field({ label, children, mode }: { label: string; children: ReactNode; mode: Mode }) {
   return mode === "bar"
@@ -133,7 +149,7 @@ export function ToolOptions({ mode }: { mode: Mode }) {
   if (tool === "eraser") {
     return (
       <>
-        <Field label="Modo" mode={mode}><Seg label="Modo da borracha" value={t.eraserMode} onChange={(v) => t.set({ eraserMode: v })} options={ERASER_MODES.map(([v, l]) => [v, l])} /></Field>
+        <Field label="Modo" mode={mode}><Seg label="Modo da borracha" value={t.eraserMode} onChange={(v) => t.set({ eraserMode: v })} options={ERASER_MODES.map(([v, l, h]) => [v, <svg key={v} width="26" height="20" viewBox="0 0 26 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-label={l}>{ERASER_ICON[v]}</svg>, `${l}: ${h}`])} /></Field>
         <Field label="Tamanho" mode={mode}><Range label="Tamanho" value={t.eraserSize} min={4} max={300} step={2} onChange={(v) => t.set({ eraserSize: v })} fmt={(v) => `${v}px`} /></Field>
         {(t.eraserMode === "brush" || t.eraserMode === "soft") && (
           <>
@@ -191,14 +207,14 @@ export function ToolOptions({ mode }: { mode: Mode }) {
       <>
         <button className={graph.directed ? "chip on" : "chip"} aria-pressed={graph.directed} onClick={() => graph.set({ directed: !graph.directed })}>Direcionada (seta)</button>
         <button className={graph.weighted ? "chip on" : "chip"} aria-pressed={graph.weighted} onClick={() => graph.set({ weighted: !graph.weighted })}>Ponderada (peso)</button>
-        <span className="ob-hint">{tool === "vertex" ? "Toque no vazio cria (1, 2, 3…); arraste de um vértice para ligar. Tab no vértice cria um vizinho." : "Arraste de um vértice a outro; soltar no vazio cria um vértice."} Com Selecionar: Shift+arrastar de um vértice = aresta dirigida, Ctrl+Shift = não dirigida.</span>
+        <Hint>{tool === "vertex" ? "Toque no vazio cria (1, 2, 3…); arraste de um vértice para ligar. Tab no vértice cria um vizinho." : "Arraste de um vértice a outro; soltar no vazio cria um vértice."} Com Selecionar: Shift+arrastar de um vértice = aresta dirigida, Ctrl+Shift = não dirigida.</Hint>
       </>
     );
   }
   if (tool === "mindmap" || tool === "frame") {
     return (
       <>
-        <span className="ob-hint">{tool === "mindmap" ? "Clique no vazio = novo mapa; num nó = filho. Tab filho, Enter irmão." : "Arraste para criar um quadro; o que ficar dentro entra nele."}</span>
+        <Hint>{tool === "mindmap" ? "Clique no vazio = novo mapa; num nó = filho. Tab filho, Enter irmão." : "Arraste para criar um quadro; o que ficar dentro entra nele."}</Hint>
         <button className="chip" onClick={() => showPanel("map")}>Mapa & quadros…</button>
       </>
     );
@@ -211,12 +227,12 @@ export function ToolOptions({ mode }: { mode: Mode }) {
         <Field label="Padrão" mode={mode}><Seg label="Padrão da fita" value={t.tapePattern} onChange={(v) => t.set({ tapePattern: v })} options={[["stripes", "Listras"], ["solid", "Lisa"], ["dots", "Bolinhas"]]} /></Field>
         <button className="chip" onClick={() => runCommand("tape.revealAll")}>Revelar todas</button>
         <button className="chip" onClick={() => runCommand("tape.hideAll")}>Esconder todas</button>
-        <span className="ob-hint">Arraste por cima do que quer esconder. Com Selecionar, um toque na fita revela/esconde.</span>
+        <Hint>Arraste por cima do que quer esconder. Com Selecionar, um toque na fita revela/esconde.</Hint>
       </>
     );
   }
   if (tool === "hand") {
-    return <span className="ob-hint">Arraste para mover a tela. Roda do mouse + Ctrl ou pinça para zoom. Espaço segurado faz o mesmo em qualquer ferramenta.</span>;
+    return <Hint>Arraste para mover a tela. Roda do mouse + Ctrl ou pinça para zoom. Espaço segurado faz o mesmo em qualquer ferramenta.</Hint>;
   }
   // selecionar / laço sem seleção
   return (
@@ -227,7 +243,7 @@ export function ToolOptions({ mode }: { mode: Mode }) {
       <Field label="Pega" mode={mode}><CatFilter label="O que o laço e a caixa pegam" value={t.selectFilter} onChange={(v) => t.set({ selectFilter: v })} /></Field>
       <button className={t.smartGuides ? "chip on" : "chip"} aria-pressed={t.smartGuides} onClick={() => t.set({ smartGuides: !t.smartGuides })} title={withKey("Guias inteligentes", "view.smartGuides")}>Guias inteligentes</button>
       <button className={t.snapGrid ? "chip on" : "chip"} aria-pressed={t.snapGrid} onClick={() => t.set({ snapGrid: !t.snapGrid })} title={withKey("Encaixar na grade", "view.snapGrid")}>Grade {t.gridSize}</button>
-      {mode === "bar" && <span className="ob-hint">Shift soma à seleção · Shift+arrastar de um vértice cria aresta · Alt+arrastar duplica · duplo clique entra no grupo</span>}
+      {mode === "bar" && <Hint>Shift soma à seleção · Shift+arrastar de um vértice cria aresta · Alt+arrastar duplica · duplo clique entra no grupo</Hint>}
     </>
   );
 }
@@ -339,6 +355,22 @@ export function OptionsBar() {
 }
 
 const NO_RULERS: never[] = [];
+// prévias dos modos da borracha: o traço (sólido) e o que some (tracejado)
+const ERASER_ICON: Record<string, ReactNode> = {
+  stroke: <><path d="M3 14c4-8 8 4 12-4s6 2 8-2" strokeDasharray="2 3" opacity=".5" /><path d="M18 4l4 4" /></>,
+  pixel: <><path d="M3 14c3-6 5-2 7-4" /><path d="M10 10c2-2 3 0 5-1" strokeDasharray="2 3" opacity=".5" /><path d="M15 9c3-2 5 1 8-3" /></>,
+  brush: <><path d="M3 14c4-8 8 4 12-4s6 2 8-2" /><circle cx="13" cy="10" r="4" fill="currentColor" fillOpacity=".25" stroke="none" /></>,
+  soft: <><path d="M3 14c4-8 8 4 12-4s6 2 8-2" /><circle cx="13" cy="10" r="5" fill="currentColor" fillOpacity=".12" stroke="none" /><circle cx="13" cy="10" r="2.5" fill="currentColor" fillOpacity=".2" stroke="none" /></>,
+  intersect: <><path d="M2 12h8" /><path d="M10 12h8" strokeDasharray="2 3" opacity=".5" /><path d="M18 12h6M10 3v15M18 3v15" /></>,
+};
+const RULER_ICON: Record<RulerKind, ReactNode> = {
+  line: <><path d="M4 18L20 6" /><circle cx="4" cy="18" r="1.6" /><circle cx="20" cy="6" r="1.6" /></>,
+  parallel: <path d="M3 15L15 3M7 19L19 7M11 23L23 11" />,
+  radial: <><circle cx="12" cy="12" r="1.5" /><path d="M12 3v5M12 16v5M3 12h5M16 12h5M5.6 5.6l3.2 3.2M15.2 15.2l3.2 3.2M5.6 18.4l3.2-3.2M15.2 8.8l3.2-3.2" /></>,
+  concentric: <><circle cx="12" cy="12" r="3" /><circle cx="12" cy="12" r="6.5" /><circle cx="12" cy="12" r="10" /></>,
+  symmetry: <><path d="M12 2v20" strokeDasharray="2 2" /><path d="M9 7C5 8 4 13 8 16M15 7c4 1 5 6 1 9" /></>,
+  perspective: <><path d="M2 9h20" /><path d="M5 9l-3 13M5 9l6 13M5 9l15 13M19 9l3 13M19 9l-6 13" opacity=".6" /><circle cx="5" cy="9" r="1.4" /><circle cx="19" cy="9" r="1.4" /></>,
+};
 
 /** Réguas (0.22): tipo da próxima, ajustes da régua escolhida e encaixe geral. */
 function RulerOptions({ mode }: { mode: Mode }) {
@@ -363,7 +395,7 @@ function RulerOptions({ mode }: { mode: Mode }) {
     <>
       <Field label="Nova régua" mode={mode}>
         <Seg<RulerKind> label="Tipo da régua" value={t.rulerKind} onChange={(v) => { t.set({ rulerKind: v }); useRulerUI.getState().set(null); }}
-          options={RULER_KINDS.map((k) => [k.id, k.label, k.hint])} />
+          options={RULER_KINDS.map((k) => [k.id, <svg key={k.id} width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-label={k.label}>{RULER_ICON[k.id]}</svg>, `${k.label}: ${k.hint}`])} />
       </Field>
       {kind === "symmetry" && (
         <>
@@ -372,7 +404,7 @@ function RulerOptions({ mode }: { mode: Mode }) {
         </>
       )}
       {kind === "perspective" && (
-        <Field label="Pontos" mode={mode}><Seg<"1" | "2" | "3"> label="Pontos de fuga" value={String(points) as "1" | "2" | "3"} onChange={(v) => setPoints(+v as 1 | 2 | 3)} options={[["1", "1 ponto"], ["2", "2 pontos"], ["3", "3 pontos"]]} /></Field>
+        <Field label="Pontos" mode={mode}><Seg<"1" | "2" | "3"> label="Pontos de fuga" value={String(points) as "1" | "2" | "3"} onChange={(v) => setPoints(+v as 1 | 2 | 3)} options={[["1", "1", "1 ponto de fuga"], ["2", "2", "2 pontos de fuga"], ["3", "3", "3 pontos de fuga"]]} /></Field>
       )}
       {act && (
         <>
@@ -383,7 +415,7 @@ function RulerOptions({ mode }: { mode: Mode }) {
       )}
       <button className={t.rulersSnap ? "chip on" : "chip"} aria-pressed={t.rulersSnap} onClick={() => runCommand("ruler.snap")} title={withKey("Encaixar nas réguas", "ruler.snap")}>Réguas ligadas</button>
       {rulers.length > 0 && <button className="chip" onClick={() => clearRulers()}>Apagar todas ({rulers.length})</button>}
-      <span className="ob-hint">Arraste para criar (Shift trava 15°). Arraste as bolinhas para ajustar e a linha para mover. Com a caneta, o traço segue a régua.</span>
+      <Hint>Arraste para criar (Shift trava 15°). Arraste as bolinhas para ajustar e a linha para mover. Com a caneta, o traço segue a régua.</Hint>
     </>
   );
 }

@@ -2,6 +2,7 @@
 // Novo tipo de bloco = um arquivo em defs/ + entrada em ALL; nada mais no app precisa mudar.
 import { AnyDef } from "./def";
 import { BASIC } from "./defs/basic";
+import { EXTRA } from "./defs/extra";
 import { LAYOUTS } from "./defs/layouts";
 import { MATH } from "./defs/mathBlocks";
 import { page } from "./defs/page";
@@ -18,7 +19,7 @@ export { prettyMath } from "./defs/text";
 export { CALLOUT_ICONS } from "./defs/basic";
 export { MONTHS, WEEKDAYS } from "./defs/planning";
 
-const ALL = [...BASIC, ...TEXT, ...PLANNING, ...STUDY, ...MATH, ...LAYOUTS, page] as unknown as AnyDef[];
+const ALL = [...BASIC, ...TEXT, ...PLANNING, ...STUDY, ...MATH, ...LAYOUTS, ...EXTRA, page] as unknown as AnyDef[];
 export const BLOCK_DEFS: Record<BlockKind, AnyDef> = Object.fromEntries(ALL.map((d) => [d.kind, d])) as Record<BlockKind, AnyDef>;
 export const BLOCK_KINDS: { id: BlockKind; label: string; hint: string }[] = ALL.map((d) => ({ id: d.kind, label: d.label, hint: d.hint }));
 export const blockDef = (k: BlockKind): AnyDef => BLOCK_DEFS[k];

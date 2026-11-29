@@ -41,10 +41,12 @@ const MENUS: { label: string; items: () => Item[] }[] = [
   { label: "Ajuda", items: () => ["help.palette", "help.shortcuts", "-", { label: "Sobre o HM Ideas", act: () => useUI.getState().setSettingsTab("sobre") }] },
 ];
 
-function MenuList({ items, onDone, at }: { items: Item[]; onDone: () => void; at?: { x: number; y: number } }) {
+function MenuList({ items, onDone, at, below }: { items: Item[]; onDone: () => void; at?: { x: number; y: number }; below?: { x: number; y: number } }) {
   const [openSub, setOpenSub] = useState<{ i: number; x: number; y: number } | null>(null);
   // submenus ficam em posição fixa (o menu de cima rola e cortaria um filho absoluto)
-  const style = at ? { position: "fixed" as const, left: Math.min(at.x, window.innerWidth - 270), top: Math.max(4, Math.min(at.y, window.innerHeight - 40 - Math.min(items.length * 30, window.innerHeight - 60))) } : undefined;
+  // 0.30: o menu de cima também (a fileira de menus rola na tela estreita e cortaria o menu aberto)
+  const style = at ? { position: "fixed" as const, left: Math.min(at.x, window.innerWidth - 270), top: Math.max(4, Math.min(at.y, window.innerHeight - 40 - Math.min(items.length * 30, window.innerHeight - 60))) }
+    : below ? { position: "fixed" as const, left: Math.max(4, Math.min(below.x, window.innerWidth - 270)), top: below.y } : undefined;
   const subAt = (el: HTMLElement) => { const r = el.getBoundingClientRect(); return { x: r.right + 2, y: r.top - 6 }; };
   return (
     <div className={at ? "mb-menu sub" : "mb-menu"} role="menu" style={style}>
@@ -130,6 +132,8 @@ function WorkspaceSwitcher({ open, setOpen }: { open: boolean; setOpen: (v: bool
 export function MenuBar() {
   const [open, setOpen] = useState<number | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const btns = useRef<(HTMLButtonElement | null)[]>([]);
+  const belowOf = (el: HTMLElement | null | undefined) => { if (!el) return undefined; const r = el.getBoundingClientRect(); return { x: r.left, y: r.bottom + 4 }; };
   const notebook = useUI((s) => s.notebookName);
   // re-renderiza itens habilitados/marcados conforme seleção, histórico e contexto mudam
   useSel((s) => s.ids.length);
@@ -148,15 +152,17 @@ export function MenuBar() {
   return (
     <div className="menubar" ref={ref} role="menubar" aria-label="Menu principal">
       <img className="mb-logo" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={20} height={20} />
-      {MENUS.map((m, i) => (
-        <div key={m.label} className="mb-top">
-          <button role="menuitem" aria-haspopup="menu" aria-expanded={open === i} className={open === i ? "mb-btn on" : "mb-btn"}
-            onClick={() => setOpen(open === i ? null : i)} onMouseEnter={() => { if (open !== null) setOpen(i); }}>
-            {m.label}
-          </button>
-          {open === i && <MenuList items={m.items()} onDone={() => setOpen(null)} />}
-        </div>
-      ))}
+      <div className="mb-menus">
+        {MENUS.map((m, i) => (
+          <div key={m.label} className="mb-top">
+            <button ref={(el) => { btns.current[i] = el; }} role="menuitem" aria-haspopup="menu" aria-expanded={open === i} className={open === i ? "mb-btn on" : "mb-btn"}
+              onClick={() => setOpen(open === i ? null : i)} onMouseEnter={() => { if (open !== null) setOpen(i); }}>
+              {m.label}
+            </button>
+            {open === i && <MenuList items={m.items()} onDone={() => setOpen(null)} below={belowOf(btns.current[i])} />}
+          </div>
+        ))}
+      </div>
       <span className="mb-fill" />
       <button className="mb-btn nb" onClick={() => useUI.getState().setNotebooksOpen(true)} title="Cadernos: trocar, criar e organizar">
         <Icon size={16}><path d="M6 4h11a2 2 0 012 2v13a1 1 0 01-1 1H7a2 2 0 01-2-2V5a1 1 0 011-1z" /><path d="M9 4v16" /></Icon>

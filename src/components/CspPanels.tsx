@@ -1,13 +1,23 @@
 // Painéis no estilo do Clip Studio Paint (0.21): Subferramenta, Tamanho do pincel, Roda de cores e Propriedades da camada.
 // Servem a qualquer área de trabalho; a área "Clip Studio" os arruma como no CSP.
-import { PointerEvent as RPointerEvent, useEffect, useRef } from "react";
+import { PointerEvent as RPointerEvent, ReactNode, useEffect, useRef } from "react";
 import { applyColor } from "../core/actions";
-import { getBrush, listBrushes } from "../core/brushes";
+import { Brush, getBrush, isNativeBrush } from "../core/brushes";
+import { useBrushLib } from "../core/brushLibrary";
+import { defaultParam } from "../core/dynamics";
+import { DEFAULT_TIP, DabTip } from "../core/engine";
+import { useUI } from "../core/ui";
+import { GEN_TEXTURES } from "../render/tipShapes";
+import { BrushRows, FolderTabs, importFiles, previewInk, useFollowActiveFolder } from "./BrushLibraryUI";
+import { deleteBrush, duplicateIntoFolder, editActiveBrush } from "./brushEdit";
+import { Icon } from "./Icon";
+import { PropsPanel } from "./PanelViews";
 import { hexToHsv, hsvToHex } from "../core/color";
 import { activeLayerId, patchLayer, useLayerUI } from "../core/layers";
-import { BLEND_GROUPS, LAYER_COLORS, LayerBlend, SHAPE_TYPES } from "../core/model";
-import { ERASER_MODES, activeBrushId, activeEngineCfg, pickBrush, selectActivePage, useDoc, useTool, useView } from "../core/store";
+import { LAYER_COLORS, SHAPE_TYPES } from "../core/model";
+import { ERASER_MODES, activeBrushId, activeEngineCfg, pickBrush, selectActivePage, useDoc, useTool } from "../core/store";
 import { BrushPreview } from "./BrushPreview";
+import * as LA from "./layerActions";
 import { toggleClip } from "./layerActions";
 
 // ---------------- Subferramenta ----------------
@@ -16,50 +26,55 @@ const SHAPE_LABEL: Record<string, string> = { rect: "Retângulo", ellipse: "Elip
 
 export function SubToolsPanel() {
   const t = useTool();
+  const lib = useBrushLib((s) => s.lib);
+  useFollowActiveFolder();
+  const fileRef = useRef<HTMLInputElement>(null);
   const row = (key: string, label: string, on: boolean, run: () => void, extra?: JSX.Element) => (
     <button key={key} role="radio" aria-checked={on} className={on ? "st-row on" : "st-row"} onClick={run}>
       {extra}<span>{label}</span>
     </button>
   );
-  let body: JSX.Element;
-  // a mesma lista de pincéis serve à caneta e à borracha (cada uma lembra o seu; ver `pickBrush`)
-  const brushList = () => {
-    const cfg = activeEngineCfg();
-    const cur = t.tool !== "eraser" || t.eraserMode === "brush" ? activeBrushId(t) : null; // borracha em outro modo: nenhum
-    const groups = new Map<string, ReturnType<typeof listBrushes>>();
-    for (const b of listBrushes()) { const g = b.group ?? "Pincéis"; if (!groups.has(g)) groups.set(g, []); groups.get(g)!.push(b); }
-    return [...groups.entries()].map(([g, list]) => (
-      <div key={g} className="st-group">
-        <h4>{g}</h4>
-        {list.map((b) => row(b.id, b.label, cur === b.id, () => pickBrush(b.id),
-          <span className="st-prev"><BrushPreview brush={b} color={t.tool === "pen" ? t.color : "#8A8F98"} width={t.width} sens={t.pressureSens} taper={t.taper} opacity={t.opacity} cfg={cfg} /></span>))}
+  const brushTool = t.tool === "pen" || t.tool === "eraser" || t.tool === "blur";
+  if (brushTool) {
+    // a mesma biblioteca (com pastas) serve à caneta, à borracha e ao desfocar; cada uma lembra o seu pincel (`pickBrush`)
+    const folder = lib.folders.find((f) => f.id === lib.active) ?? lib.folders[0];
+    const cur = getBrush(activeBrushId(t));
+    const modes = t.tool === "eraser"
+      ? ERASER_MODES.map(([id, label]) => ({ id, label, on: t.eraserMode === id, run: () => t.set({ eraserMode: id }) }))
+      : t.tool === "blur"
+        ? [{ id: "blur", label: "Desfocar", on: t.blurMode === "blur", run: () => t.set({ blurMode: "blur" }) }, { id: "smudge", label: "Esfumar", on: t.blurMode === "smudge", run: () => t.set({ blurMode: "smudge" }) }]
+        : null;
+    return (
+      <div className="subtools lib" aria-label="Subferramenta">
+        {modes && (
+          <div className="st-modes" role="radiogroup" aria-label="Modo">
+            {modes.map((m) => <button key={m.id} role="radio" aria-checked={m.on} className={m.on ? "st-mode on" : "st-mode"} onClick={m.run}>{m.label}</button>)}
+          </div>
+        )}
+        <FolderTabs />
+        {folder && <BrushRows folder={folder} />}
+        <div className="st-foot" role="toolbar" aria-label="Ações da biblioteca">
+          <button className="st-fb" title="Editar o pincel no estúdio" aria-label="Editar pincel" onClick={() => useUI.getState().setBrushStudioOpen(true)}>
+            <Icon size={16}><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></Icon>
+          </button>
+          <span className="st-fill" />
+          <button className="st-fb" title="Importar pincéis para esta pasta (.sut ou .json)" aria-label="Importar pincéis" onClick={() => fileRef.current?.click()}>
+            <Icon size={16}><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5" /><path d="M4 16v2.5A1.5 1.5 0 005.5 20h13a1.5 1.5 0 001.5-1.5V16" /></Icon>
+          </button>
+          <button className="st-fb" title={`Duplicar “${cur.label}”`} aria-label="Duplicar pincel" onClick={() => { const c = duplicateIntoFolder(cur); pickBrush(c.id); }}>
+            <Icon size={16}><rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V5.5A1.5 1.5 0 0014.5 4h-9A1.5 1.5 0 004 5.5v9A1.5 1.5 0 005.5 16H8" /></Icon>
+          </button>
+          <button className="st-fb" title={isNativeBrush(cur.id) ? "Pincel nativo: não pode ser excluído" : `Excluir “${cur.label}”`} aria-label="Excluir pincel" disabled={isNativeBrush(cur.id)}
+            onClick={() => { const name = cur.label; if (deleteBrush(cur.id)) useUI.getState().showToast(`“${name}” excluído.`); }}>
+            <Icon size={16}><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13" /></Icon>
+          </button>
+          <input ref={fileRef} type="file" accept=".json,application/json,.sut" multiple hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; e.currentTarget.value = ""; void importFiles(f, folder?.id); }} />
+        </div>
       </div>
-    ));
-  };
-  if (t.tool === "pen") {
-    body = <>{brushList()}</>;
-  } else if (t.tool === "eraser") {
-    body = (
-      <>
-        <div className="st-group">
-          <h4>Modo</h4>
-          {ERASER_MODES.filter(([id]) => id !== "brush").map(([id, label]) => row(id, label, t.eraserMode === id, () => t.set({ eraserMode: id })))}
-        </div>
-        {brushList()}
-      </>
     );
-  } else if (t.tool === "blur") {
-    body = (
-      <>
-        <div className="st-group">
-          <h4>Modo</h4>
-          {row("blur", "Desfocar", t.blurMode === "blur", () => t.set({ blurMode: "blur" }))}
-          {row("smudge", "Esfumar", t.blurMode === "smudge", () => t.set({ blurMode: "smudge" }))}
-        </div>
-        {brushList()}
-      </>
-    );
-  } else if (t.tool === "select" || t.tool === "lasso") {
+  }
+  let body: JSX.Element;
+  if (t.tool === "select" || t.tool === "lasso") {
     body = <>{row("select", "Seleção retangular", t.tool === "select", () => t.setTool("select"))}{row("lasso", "Laço", t.tool === "lasso", () => t.setTool("lasso"))}</>;
   } else if ((SHAPE_TYPES as readonly string[]).includes(t.tool) || t.tool === "line" || t.tool === "arrow") {
     body = <>{[...SHAPE_TYPES, "line", "arrow"].map((id) => row(id, SHAPE_LABEL[id] ?? id, t.tool === id, () => t.setTool(id as typeof t.tool)))}</>;
@@ -71,27 +86,114 @@ export function SubToolsPanel() {
   return <div className="subtools" role="radiogroup" aria-label="Subferramenta">{body}</div>;
 }
 
+// ---------------- Propriedades da ferramenta ----------------
+
+/** Linha compacta: rótulo + barra + número (com setas) + botão de dinâmica opcional, como nos programas de pintura. */
+function PropRow({ label, value, min, max, step = 1, onChange, unit = "", log, dyn, onDyn, dynLabel, disabled }: {
+  label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void; unit?: string; log?: boolean;
+  dyn?: boolean; onDyn?: () => void; dynLabel?: string; disabled?: boolean;
+}) {
+  const toS = (v: number) => (log ? Math.log(v / min) / Math.log(max / min) : (v - min) / (max - min));
+  const fromS = (k: number) => (log ? min * Math.pow(max / min, k) : min + k * (max - min));
+  const round = (v: number) => Math.round(v / step) * step;
+  const clamp = (v: number) => Math.max(min, Math.min(max, v));
+  const shown = step < 1 ? +value.toFixed(step < 0.1 ? 2 : 1) : Math.round(value);
+  return (
+    <div className={disabled ? "tp-row off" : "tp-row"}>
+      <label className="tp-lab">
+        <span className="tp-label">{label}</span>
+        <input className="tp-range" type="range" min={0} max={1} step={0.001} value={toS(clamp(value))} disabled={disabled} aria-label={label}
+          onChange={(e) => onChange(clamp(round(fromS(+e.target.value))))} />
+      </label>
+      <input className="tp-num" type="number" min={min} max={max} step={step} value={shown} disabled={disabled} aria-label={`${label} (valor)`}
+        onChange={(e) => { const v = +e.target.value; if (Number.isFinite(v)) onChange(clamp(v)); }} />
+      <span className="tp-unit">{unit}</span>
+      {onDyn ? (
+        <button className={dyn ? "tp-dyn on" : "tp-dyn"} aria-pressed={!!dyn} title={dynLabel} aria-label={dynLabel} onClick={onDyn}>
+          <Icon size={13}><path d="M4 18c3 0 4-12 8-12s5 12 8 12" /></Icon>
+        </button>
+      ) : <span className="tp-dyn-sp" />}
+    </div>
+  );
+}
+
+const pressureOn = (b: Brush, k: "size" | "opacity" | "flow") => !!b.dynamics?.[k]?.on || (k === "size" && !b.dynamics && b.thinning > 0) || (k === "opacity" && !b.dynamics && (b.pressureOpacity ?? 0) > 0);
+
+export function ToolPropsPanel() {
+  const t = useTool();
+  useBrushLib((s) => s.rev);
+  const brushTool = t.tool === "pen" || t.tool === "eraser" || t.tool === "blur";
+  if (!brushTool) return <PropsPanel />;
+  const b = getBrush(activeBrushId(t));
+  const cfg = activeEngineCfg();
+  const dab = b.render === "dab" || ((b.render ?? "auto") === "auto" && cfg.render === "dab");
+  const tip: DabTip = { ...DEFAULT_TIP, roundness: b.round ? 1 : 0.35, follow: !b.round, ...b.tip };
+  const blurring = t.tool === "blur", erasing = t.tool === "eraser";
+  const size = blurring ? t.blurSize : erasing ? t.eraserSize : t.width * b.size;
+  const setSize = (v: number) => (blurring ? t.set({ blurSize: Math.max(4, v) }) : erasing ? t.set({ eraserSize: Math.max(4, v) }) : t.set({ width: Math.round((v / b.size) * 100) / 100 }));
+  const toggleDyn = (k: "size" | "opacity" | "flow") => editActiveBrush((x) => {
+    const on = pressureOn(x, k);
+    return { dynamics: { ...x.dynamics, [k]: on ? { ...(x.dynamics?.[k] ?? defaultParam(k)), on: false } : { ...defaultParam(k), ...x.dynamics?.[k], on: true, sensor: "pressure" } } };
+  });
+  const editTip = (p: Partial<DabTip>) => editActiveBrush((x) => ({ tip: { ...x.tip, ...p } }));
+  const tex = b.texture;
+  const texOptions = [...GEN_TEXTURES.map((g) => [g.id, g.label] as const), ...(tex && !tex.id.startsWith("gen:") ? [[tex.id, "Do pincel"] as const] : [])];
+  return (
+    <div className="toolprops">
+      <div className="tp-head" title={b.hint}>
+        <span className="tp-name">{b.label}</span>
+        <span className="tp-prev"><BrushPreview brush={b} color={previewInk(t.tool === "pen" ? t.color : "#8A8F98")} width={Math.min(t.width, 6)} sens={t.pressureSens} taper={t.taper} opacity={t.opacity} cfg={cfg} w={220} h={34} /></span>
+        {isNativeBrush(b.id) && <span className="tp-lock" title="Pincel nativo: a primeira mudança cria uma cópia sua"><Icon size={12}><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 018 0v3" /></Icon></span>}
+      </div>
+      <PropRow label="Tamanho do pincel" value={size} min={0.5} max={500} step={0.1} log unit="px" onChange={setSize} dyn={pressureOn(b, "size")} onDyn={() => toggleDyn("size")} dynLabel="Tamanho pela pressão" />
+      {blurring
+        ? <PropRow label="Força" value={t.blurStrength * 100} min={5} max={100} unit="%" onChange={(v) => t.set({ blurStrength: v / 100 })} />
+        : <PropRow label="Opacidade" value={t.opacity * 100} min={5} max={100} unit="%" onChange={(v) => t.set({ opacity: v / 100 })} dyn={pressureOn(b, "opacity")} onDyn={() => toggleDyn("opacity")} dynLabel="Opacidade pela pressão" />}
+      <PropRow label="Densidade do pincel" value={(tip.flow ?? 1) * 100} min={1} max={100} unit="%" disabled={!dab} onChange={(v) => editTip({ flow: v / 100 })} dyn={pressureOn(b, "flow")} onDyn={dab ? () => toggleDyn("flow") : undefined} dynLabel="Densidade pela pressão" />
+      <PropRow label="Espessura" value={(tip.roundness ?? 1) * 100} min={5} max={100} unit="%" disabled={!dab} onChange={(v) => editTip({ roundness: v / 100 })} />
+      <PropRow label="Ângulo" value={tip.angle ?? 0} min={-180} max={180} unit="°" disabled={!dab} onChange={(v) => editTip({ angle: v })} />
+      <PropRow label="Dureza" value={(tip.hardness ?? 1) * 100} min={0} max={100} unit="%" disabled={!dab} onChange={(v) => editTip({ hardness: v / 100 })} />
+      <PropRow label="Espaçamento" value={(tip.spacing ?? 0.1) * 100} min={1} max={200} unit="%" disabled={!dab} onChange={(v) => editTip({ spacing: v / 100 })} />
+      <div className="tp-row">
+        <span className="tp-lab"><span className="tp-label">Textura</span></span>
+        <select className="tp-sel" value={tex?.id ?? ""} aria-label="Textura do papel" onChange={(e) => editActiveBrush((x) => ({ texture: e.target.value ? { scale: 1, density: 0.6, ...x.texture, id: e.target.value } : undefined }))}>
+          <option value="">Nenhuma</option>
+          {texOptions.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </select>
+        <span className="tp-dyn-sp" />
+      </div>
+      {tex && <PropRow label="Densidade da textura" value={tex.density * 100} min={0} max={100} unit="%" onChange={(v) => editActiveBrush((x) => ({ texture: { ...x.texture!, density: v / 100 } }))} />}
+      {!blurring && <PropRow label="Estabilização" value={(t.smoothing / 0.9) * 100} min={0} max={100} unit="%" onChange={(v) => t.set({ smoothing: (v / 100) * 0.9 })} />}
+      {!dab && <p className="hint tp-note">Densidade, espessura, ângulo e espaçamento valem quando o pincel usa carimbos (estúdio → Ponta).</p>}
+      <div className="tp-foot">
+        <button className="chip" onClick={() => useUI.getState().setBrushStudioOpen(true)}>Estúdio do pincel…</button>
+      </div>
+    </div>
+  );
+}
+
 // ---------------- Tamanho do pincel ----------------
 
-const SIZES = [0.7, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 7, 8, 10, 12, 15, 17, 20, 25, 30, 40, 50, 60, 70, 80, 100, 120, 150, 200, 250, 300];
+const SIZES = [0.7, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 7, 8, 10, 12, 15, 17, 20, 25, 30, 40, 50, 60, 70, 80, 100, 120, 150, 200, 250, 300, 400, 500];
 
 export function BrushSizePanel() {
   const t = useTool();
   const blurring = t.tool === "blur";
   const erasing = t.tool === "eraser" || blurring; // tamanho em px de tela, como a borracha
   const b = getBrush(t.brush);
-  const zoom = useView((s) => s.camera.zoom);
   // a caneta guarda a espessura do controle (antes do multiplicador do pincel); aqui mostramos a efetiva
   const cur = blurring ? t.blurSize : erasing ? t.eraserSize : t.width * b.size;
   const pick = (v: number) => (blurring ? t.set({ blurSize: Math.max(4, v) }) : erasing ? t.set({ eraserSize: Math.max(4, v) }) : t.set({ width: Math.round((v / b.size) * 100) / 100 }));
+  // o ponto cresce como a raiz do tamanho (cabe na célula até 500 px), igual ao painel dos programas de pintura
+  const dot = (v: number) => Math.max(1.5, Math.min(30, Math.sqrt(v) * 2.6));
   return (
     <div className="brushsize" role="radiogroup" aria-label={erasing ? "Tamanho da borracha" : "Tamanho do pincel"}>
       {SIZES.map((v) => {
         const on = Math.abs(cur - v) < Math.max(0.05, v * 0.02);
-        const d = Math.max(2, Math.min(30, erasing ? v : v * zoom));
+        const d = dot(v);
         return (
           <button key={v} role="radio" aria-checked={on} className={on ? "bs-cell on" : "bs-cell"} onClick={() => pick(v)} title={`${v} px`}>
-            <span className="bs-dot" style={{ width: d, height: d }} />
+            <span className="bs-dotbox"><span className="bs-dot" style={{ width: d, height: d }} /></span>
             <small>{v}</small>
           </button>
         );
@@ -188,21 +290,21 @@ export function LayerPropsPanel() {
   const id = activeLayerId(page);
   const layer = page.layers.find((l) => l.id === id) ?? page.layers[0];
   const edit = (p: Parameters<typeof patchLayer>[2]) => useDoc.getState().editPage((pg) => patchLayer(pg, layer.id, p));
+  const idx = page.layers.indexOf(layer);
+  // 0.30: modo e opacidade ficam no topo do painel Camadas (como nos programas de pintura); aqui, efeitos e cor da camada
+  const fx = (on: boolean, label: string, title: string, run: () => void, icon: ReactNode, disabled = false) => (
+    <button className={on ? "lp-fx on" : "lp-fx"} aria-pressed={on} title={title} aria-label={label} onClick={run} disabled={disabled}><Icon size={16}>{icon}</Icon></button>
+  );
   return (
     <div className="layerprops">
-      <div className="lp-name">{layer.name}</div>
-      <label className="lp-row"><span>Mesclagem</span>
-        <select value={layer.blend ?? "normal"} onChange={(e) => edit({ blend: e.target.value === "normal" ? undefined : (e.target.value as LayerBlend) })} aria-label="Modo de mesclagem">
-          {BLEND_GROUPS.map((g) => <optgroup key={g.label} label={g.label}>{g.modes.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</optgroup>)}
-        </select>
-      </label>
-      <label className="lp-row"><span>Opacidade</span>
-        <input type="range" min={0} max={1} step={0.01} value={layer.opacity} onChange={(e) => edit({ opacity: +e.target.value })} />
-        <output>{Math.round(layer.opacity * 100)}%</output>
-      </label>
-      <div className="lp-row">
-        <button className={layer.clip ? "chip on" : "chip"} aria-pressed={!!layer.clip} onClick={() => toggleClip(layer.id)}>Recortar na de baixo</button>
-        <button className={layer.locked ? "chip on" : "chip"} aria-pressed={layer.locked} onClick={() => edit({ locked: !layer.locked })}>Travar</button>
+      <div className="lp-name" title={layer.name}>{layer.name}</div>
+      <div className="lp-row lp-fxrow" role="group" aria-label="Efeitos da camada">
+        <span>Efeito</span>
+        {fx(!!layer.clip, "Recortar na camada de baixo", "Recortar na camada de baixo (Ctrl+Alt+C)", () => toggleClip(layer.id), <><path d="M7 4v9a3 3 0 003 3h9" /><path d="M15 12l4 4-4 4" /></>, idx <= 0 && !layer.clip)}
+        {fx(!!layer.mask, "Máscara", "Máscara: desenhe nela para esconder a camada de baixo", () => LA.addMask(), <><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="12" cy="12" r="5" fill="currentColor" fillOpacity=".35" /></>)}
+        {fx(!!layer.alphaLock, "Travar transparência", "Travar transparência: só pinta onde já há algo", () => LA.toggleAlphaLock(layer.id), <path d="M4 4h4v4H4zM12 4h4v4h-4zM8 8h4v4H8zM16 8h4v4h-4zM4 12h4v4H4zM12 12h4v4h-4zM8 16h4v4H8zM16 16h4v4h-4z" />)}
+        {fx(!!layer.reference, "Camada de referência", "Camada de referência (o balde enxerga as linhas dela)", () => LA.toggleReference(layer.id), <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3" /></>)}
+        {fx(layer.locked, "Travar camada", "Travar (não seleciona nem apaga)", () => edit({ locked: !layer.locked }), <><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 018 0v3" /></>)}
       </div>
       <div className="lp-row lp-colors" role="radiogroup" aria-label="Cor da camada">
         <span>Cor</span>

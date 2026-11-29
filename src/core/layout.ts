@@ -8,7 +8,8 @@ import { create } from "zustand";
 export type ItemId =
   | "select" | "pen" | "text" | "eraser" | "laser" | "hand" | "shape" | "line" | "mindmap" | "frame" | "vertex" | "edge"
   | "undo" | "redo" | "options" | "colors" | "size" | "brushes" | "blocks" | "insert" | "templates" | "science" | "mapPanel"
-  | "layers" | "paper" | "finger" | "quick" | "tape" | "pens" | "penbar" | "picker" | "view" | "ruler" | "liquify" | "blur" | "fill" | "gradient";
+  | "layers" | "paper" | "finger" | "quick" | "tape" | "pens" | "penbar" | "picker" | "view" | "ruler" | "liquify" | "blur" | "fill" | "gradient"
+  | "colorchips" | "toolsliders";
 
 export const ITEMS: { id: ItemId; label: string; hint: string; kind: "tool" | "action" | "widget" }[] = [
   { id: "select", label: "Selecionar / laço", hint: "Selecionar e laço", kind: "tool" },
@@ -48,6 +49,8 @@ export const ITEMS: { id: ItemId; label: string; hint: string; kind: "tool" | "a
   { id: "liquify", label: "Liquify", hint: "Empurrar, inflar, contrair, girar e alisar traços", kind: "tool" },
   { id: "ruler", label: "Réguas", hint: "Linear, paralela, radial, concêntrica, simetria e perspectiva", kind: "tool" },
   { id: "view", label: "Girar/espelhar tela", hint: "Girar a vista e espelhar (sem mudar o desenho)", kind: "widget" },
+  { id: "colorchips", label: "Cor principal e secundária", hint: "Os dois quadrados de cor; toque no de trás para trocar (X)", kind: "widget" },
+  { id: "toolsliders", label: "Tamanho e opacidade (vertical)", hint: "Barras verticais de tamanho do pincel e opacidade", kind: "widget" },
 ];
 const IDS = ITEMS.map((i) => i.id);
 export const isItemId = (v: unknown): v is ItemId => typeof v === "string" && (IDS as string[]).includes(v);

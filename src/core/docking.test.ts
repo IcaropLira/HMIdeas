@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  clampFloats, closePanel, dockOf, dropPanels, emptyDock, findPanel, isShowing, normalizeDock, openPanel, openPanels, resizeArea, resizeStacks, togglePanel,
+  clampFloats, closePanel, dockOf, fitToWidth, dropPanels, emptyDock, findPanel, isShowing, normalizeDock, openPanel, openPanels, resizeArea, resizeStacks, togglePanel,
 } from "./docking";
 import { PRESETS, normalizeList, presetWorkspace } from "./workspace";
 
@@ -74,5 +74,20 @@ describe("áreas de trabalho", () => {
       expect(normalizeDock(w.dock)).toEqual(w.dock);
     }
     expect(presetWorkspace("minimalista").chrome).toMatchObject({ menubar: false, pills: true });
+  });
+});
+
+describe("tela estreita (0.30)", () => {
+  it("recolhe as áreas laterais em ícones só na exibição, a esquerda primeiro, e respeita o que o usuário abriu", () => {
+    const L = presetWorkspace("clipstudio").dock;
+    expect(fitToWidth(L, 1440)).toBe(L);
+    const narrow = fitToWidth(L, 768);
+    expect(narrow.areas.left.iconic).toBe(true);
+    expect(narrow.areas.right.iconic).toBe(false);
+    expect(L.areas.left.iconic).toBe(false); // o leiaute salvo não muda
+    const phone = fitToWidth(L, 390);
+    expect([phone.areas.left.iconic, phone.areas.right.iconic]).toEqual([true, true]);
+    const kept = fitToWidth(L, 768, ["left"]);
+    expect([kept.areas.left.iconic, kept.areas.right.iconic]).toEqual([false, true]);
   });
 });

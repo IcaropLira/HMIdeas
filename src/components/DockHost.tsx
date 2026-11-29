@@ -1,13 +1,13 @@
 // Gerenciador de janelas acopláveis (UI). Áreas de encaixe nas 4 bordas com pilhas de abas, janelas flutuantes,
 // divisórias redimensionáveis, recolher em ícones e indicadores de encaixe durante o arraste. O estado é o
 // DockLayout do workspace ativo (core/docking.ts, puro); aqui só se desenha e se traduzem gestos em operações.
-import { BrushSizePanel, ColorWheelPanel, LayerPropsPanel, SubToolsPanel } from "./CspPanels";
+import { BrushSizePanel, ColorWheelPanel, LayerPropsPanel, SubToolsPanel, ToolPropsPanel } from "./CspPanels";
 import { StudyPanel } from "./Study";
 import { OrganizePanel } from "./Organize";
-import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   DockLayout, DropTarget, ICON_STRIP, PanelId, SIDES, Side, areaExtent, closeContainer, closePanel, dropPanels, isVerticalSide,
-  moveTab, panelLabel, raiseFloat, resizeArea, resizeStacks, setActive, setFloatRect, toggleCollapsed, toggleIconic,
+  moveTab, panelLabel, raiseFloat, resizeArea, resizeStacks, setActive, setFloatRect, toggleCollapsed, toggleIconic, fitToWidth,
 } from "../core/docking";
 import { useWorkspace } from "../core/workspace";
 import { useTheme } from "../core/theme";
@@ -31,6 +31,7 @@ import { StatusBar } from "./StatusBar";
 export const PANEL_ICON: Record<PanelId, ReactNode> = {
   subtools: <><path d="M4 6h16M4 12h10M4 18h13" /><circle cx="19" cy="12" r="1.5" /></>,
   brushsize: <><circle cx="6" cy="12" r="1.5" /><circle cx="12" cy="12" r="3" /><circle cx="19" cy="12" r="4.5" /></>,
+  toolprops: <><path d="M4 6h8M16 6h4M4 12h3M11 12h9M4 18h11M19 18h1" /><circle cx="14" cy="6" r="2" /><circle cx="9" cy="12" r="2" /><circle cx="17" cy="18" r="2" /></>,
   colorwheel: <><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="4.5" /><rect x="10" y="10" width="4" height="4" /></>,
   layerprops: <><path d="M12 3.5l8.5 4.5L12 12.5 3.5 8z" /><path d="M5 16h14M5 20h9" /></>,
   organize: <><rect x="3.5" y="4" width="7" height="7" rx="1.5" /><rect x="13.5" y="13" width="7" height="7" rx="1.5" /><path d="M10.5 7.5h3a3 3 0 013 3V13" /></>,
@@ -79,6 +80,7 @@ function PanelView({ id }: { id: PanelId }) {
     case "shortcuts": return <ShortcutsPanel />;
     case "subtools": return <SubToolsPanel />;
     case "brushsize": return <BrushSizePanel />;
+    case "toolprops": return <ToolPropsPanel />;
     case "colorwheel": return <ColorWheelPanel />;
     case "layerprops": return <LayerPropsPanel />;
   }
@@ -153,7 +155,11 @@ export function WindowChrome() {
   const focusMode = useTheme((s) => s.focus);
   const home = useUI((s) => s.notebooksOpen);
   const focus = focusMode || home;
-  const L = ws.dock;
+  // 0.30: na tela estreita as áreas laterais recolhem em ícones sozinhas (sem mudar o leiaute salvo)
+  const [vw, setVw] = useState(() => window.innerWidth);
+  const [keep, setKeep] = useState<Side[]>([]);
+  useEffect(() => { const on = () => setVw(window.innerWidth); window.addEventListener("resize", on); return () => window.removeEventListener("resize", on); }, []);
+  const L = useMemo(() => fitToWidth(ws.dock, vw, keep), [ws.dock, vw, keep]);
   const chrome = ws.chrome;
   const [drag, setDrag] = useState<Drag | null>(null);
   const [peek, setPeek] = useState<{ side: Side; id: PanelId } | null>(null);
@@ -163,16 +169,23 @@ export function WindowChrome() {
   useLayoutEffect(() => {
     const s = document.body.style;
     const on = !focus;
-    const menuH = on && chrome.menubar ? 34 : 0, optH = on && chrome.optionsbar ? 44 : 0, statusH = on && chrome.statusbar ? 28 : 0;
+    // 0.30: a área Painting é densa (barras mais baixas, como nos programas de pintura)
+    const dense = ws.list.find((w) => w.id === ws.activeId)?.preset === "clipstudio";
+    const [mH, oH, sH] = dense ? [28, 36, 22] : [34, 44, 28];
+    s.setProperty("--menuBarH", `${mH}px`); s.setProperty("--optBarH", `${oH}px`); s.setProperty("--statusBarH", `${sH}px`);
+    const menuH = on && chrome.menubar ? mH : 0, optH = on && chrome.optionsbar ? oH : 0, statusH = on && chrome.statusbar ? sH : 0;
     const ext = (side: Side) => (on ? areaExtent(L, side) : 0);
     const vars: Record<string, number> = {
       "--menuH": menuH, "--optH": optH, "--statusH": statusH, "--chromeT": menuH + optH,
       "--dockL": ext("left"), "--dockR": ext("right"), "--dockT": ext("top"), "--dockB": ext("bottom"),
       "--insetT": menuH + optH + ext("top"), "--insetB": statusH + ext("bottom"), "--insetL": ext("left"), "--insetR": ext("right"),
     };
-    for (const [k, v] of Object.entries(vars)) s.setProperty(k, `${v}px`);
+    // 0.30: ferramentas na borda — a coluna de ferramentas vem antes dos painéis da esquerda
+    const edge = on && !chrome.pills && !!chrome.toolsEdge;
+    for (const [k, v] of Object.entries(vars)) s.setProperty(k, edge && (k === "--dockL" || k === "--insetL") ? `calc(${v}px + var(--toolsW, 0px))` : `${v}px`);
     document.body.dataset.pills = on && !chrome.pills ? "off" : "on";
-  }, [L, chrome, focus]);
+    document.body.dataset.tools = edge ? "edge" : "";
+  }, [L, chrome, focus, ws.activeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!peek) return;
@@ -266,7 +279,7 @@ export function WindowChrome() {
 
   const headButtons = (container: string, collapsed: boolean | undefined, side: Side | null, panels: PanelId[], active: PanelId) => (
     <div className="dock-hbtns">
-      {side && <button className="dock-hb" onClick={() => useWorkspace.getState().updateDock((D) => toggleIconic(D, side, true))} title="Recolher a área em ícones" aria-label="Recolher em ícones">
+      {side && <button className="dock-hb" onClick={() => { setKeep((k) => k.filter((x) => x !== side)); useWorkspace.getState().updateDock((D) => toggleIconic(D, side, true)); }} title="Recolher a área em ícones" aria-label="Recolher em ícones">
         <Icon size={14}>{side === "right" ? <path d="M9 6l6 6-6 6" /> : side === "left" ? <path d="M15 6l-6 6 6 6" /> : side === "top" ? <path d="M6 15l6-6 6 6" /> : <path d="M6 9l6 6 6-6" />}</Icon>
       </button>}
       {side && !locked && <button className="dock-hb" onClick={() => useWorkspace.getState().updateDock((D) => dropPanels(D, panels, { kind: "float", x: Math.max(60, window.innerWidth / 2 - 160), y: 120, w: 320, h: 440 }, active))} title="Soltar como janela flutuante" aria-label="Flutuar">
@@ -290,7 +303,7 @@ export function WindowChrome() {
       return (
         <div key={side} className={`dock-area iconic ${side}`} data-dock={side} style={vertical ? { width: ICON_STRIP } : { height: ICON_STRIP }}>
           <div className="dock-icons" role="toolbar" aria-label={`Painéis recolhidos (${side})`}>
-            <button className="dock-ib expand" onClick={() => useWorkspace.getState().updateDock((D) => toggleIconic(D, side, false))} title="Expandir a área" aria-label="Expandir a área">
+            <button className="dock-ib expand" onClick={() => { if (useWorkspace.getState().dock.areas[side].iconic) useWorkspace.getState().updateDock((D) => toggleIconic(D, side, false)); else setKeep((k) => [...k, side]); }} title="Expandir a área" aria-label="Expandir a área">
               <Icon size={16}>{side === "right" ? <path d="M15 6l-6 6 6 6" /> : side === "left" ? <path d="M9 6l6 6-6 6" /> : side === "top" ? <path d="M6 9l6 6 6-6" /> : <path d="M6 15l6-6 6 6" />}</Icon>
             </button>
             {all.map((p) => (

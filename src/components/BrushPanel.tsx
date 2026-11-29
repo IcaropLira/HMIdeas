@@ -1,14 +1,12 @@
 import { useRef, useState } from "react";
 import { Brush, getBrush, isNativeBrush, listBrushes } from "../core/brushes";
-import {
-  customBrushes, deleteCustomBrush, duplicateBrush, importBrushes, parseBrushPack, saveCustomBrushes,
-  serializeBrushPack, serializeBrushPreset,
-} from "../core/brushPresets";
-import { activeBrushId, activeEngineCfg, pickBrush, useTool } from "../core/store";
+import { customBrushes, serializeBrushPack, serializeBrushPreset } from "../core/brushPresets";
+import { addFolder, useBrushLib } from "../core/brushLibrary";
+import { activeBrushId, pickBrush, useTool } from "../core/store";
 import { useUI } from "../core/ui";
-import { BrushPreview } from "./BrushPreview";
+import { FolderSections, importFiles } from "./BrushLibraryUI";
+import { deleteBrush, duplicateIntoFolder } from "./brushEdit";
 import { EnginePicker } from "./EnginePicker";
-import { importSutFiles } from "./cspBrushes";
 
 function downloadPreset(filename: string, content: string) {
   const url = URL.createObjectURL(new Blob([content], { type: "application/json;charset=utf-8" }));
@@ -33,8 +31,7 @@ export function BrushPanel() {
   const editable = !isNativeBrush(current.id);
 
   const fork = () => {
-    const copy = duplicateBrush(current);
-    saveCustomBrushes();
+    const copy = duplicateIntoFolder(current);
     pickBrush(copy.id);
     bump();
     useUI.getState().showToast(`Criado “${copy.label}”. Ajuste os controles abaixo.`);
@@ -42,37 +39,15 @@ export function BrushPanel() {
 
   const remove = () => {
     if (!editable) return;
-    deleteCustomBrush(current.id);
-    saveCustomBrushes();
-    if (t.tool === "eraser") t.set({ eraserBrush: "paint" });
-    else t.setBrush("pen");
+    deleteBrush(current.id);
     bump();
   };
 
   const importFile = async (files: File[]) => {
-    const file = files[0];
-    if (!file) return;
-    const suts = files.filter((f) => /\.sut$/i.test(f.name));
-    if (suts.length) {
-      const r = await importSutFiles(suts);
-      bump();
-      if (r.brushes[0]) { t.setBrush(r.brushes[0].id); t.setTool("pen"); }
-      const msg = r.brushes.length ? `Importado${r.brushes.length === 1 ? "" : "s"} de .sut: ${r.brushes.map((b) => b.label).join(", ")}.` : "Nenhum pincel importado.";
-      useUI.getState().showToast(r.notes.length ? `${msg} Avisos: ${r.notes.join("; ")}.` : msg);
-      return;
-    }
-    try {
-      const incoming = parseBrushPack(await file.text());
-      const added = importBrushes(incoming, listBrushes());
-      saveCustomBrushes();
-      bump();
-      useUI.getState().showToast(`Importado${added.length === 1 ? "" : "s"}: ${added.map((b) => b.label).join(", ")}.`);
-    } catch (err) {
-      useUI.getState().showToast(err instanceof Error ? err.message : "Não foi possível importar o preset.");
-    }
+    if (!files.length) return;
+    await importFiles(files);
+    bump();
   };
-
-  const cfg = activeEngineCfg();
 
   return (
     <div className="panel brushpanel" role="dialog" aria-label="Pincéis">
@@ -80,26 +55,11 @@ export function BrushPanel() {
         <input className="brush-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Procurar pincel" aria-label="Procurar pincel" />
       )}
       {!brushes.length && <p className="hint">Nenhum pincel com “{q}”.</p>}
-      {groupBrushes(brushes).map(([group, list]) => (
-      <div key={group} className="brush-group">
-      {group && <h4 className="brush-group-title">{group}</h4>}
-      <div className="brushes" role="radiogroup" aria-label={group || "Pincel"}>
-        {list.map((b) => (
-          <button
-            key={b.id}
-            role="radio"
-            aria-checked={current.id === b.id}
-            className={current.id === b.id ? "brush on" : "brush"}
-            title={b.hint}
-            onClick={() => pickBrush(b.id)}
-          >
-            <BrushPreview brush={b} color={t.color} width={t.width} sens={t.pressureSens} taper={t.taper} opacity={t.opacity} cfg={cfg} />
-            <span>{b.label}</span>
-          </button>
-        ))}
+      {/* 0.30: pastas da biblioteca (abrir/fechar, arrastar pincéis entre pastas, botão direito = menu) */}
+      <FolderSections filter={q.trim() ? (b: Brush) => brushes.includes(b) : undefined} />
+      <div className="row brush-folder-row">
+        <button className="chip" type="button" onClick={() => { useBrushLib.getState().update((l) => addFolder(l, "Nova pasta").lib); bump(); }}>Nova pasta</button>
       </div>
-      </div>
-      ))}
       <label className="slider">
         <span>Opacidade</span>
         <input type="range" min={0.1} max={1} step={0.05} value={t.opacity} onChange={(e) => t.set({ opacity: +e.target.value })} />
@@ -128,15 +88,4 @@ export function BrushPanel() {
       </div>
     </div>
   );
-}
-
-/** Pincéis por grupo, na ordem em que aparecem (sem grupo = primeiro, sem título). */
-function groupBrushes(list: Brush[]): [string, Brush[]][] {
-  const out = new Map<string, Brush[]>();
-  for (const b of list) {
-    const g = b.group === "Clip Studio (importados)" ? "Importados (.sut)" : b.group ?? ""; // nome antigo (0.20)
-    if (!out.has(g)) out.set(g, []);
-    out.get(g)!.push(b);
-  }
-  return [...out.entries()];
 }

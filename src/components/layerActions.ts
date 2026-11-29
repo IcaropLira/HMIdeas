@@ -72,3 +72,38 @@ export function stepActive(dir: 1 | -1) {
   const p = page(), i = p.layers.findIndex((l) => l.id === activeLayerId(p)), j = i + dir;
   if (j >= 0 && j < p.layers.length) setActive(p.layers[j].id);
 }
+
+// ---------------- 0.24: pastas, máscara, travar transparência, referência ----------------
+import { addFolder, setFolder } from "../core/layerFolders";
+import { makeLayer } from "../core/model";
+
+/** Nova pasta com a camada ativa dentro. */
+export function folderFromActive() {
+  edit((p) => addFolder(p, [activeLayerId(p)]).page);
+  toast("Pasta criada com a camada ativa. Arraste outras camadas para dentro dela.");
+}
+export function moveActiveToFolder(folder: string | null) {
+  edit((p) => setFolder(p, activeLayerId(p), folder));
+}
+/** Máscara: camada nova logo acima da ativa; o que se desenha nela esconde a de baixo. */
+export function addMask() {
+  const p = page(), id = activeLayerId(p), i = p.layers.findIndex((l) => l.id === id), cur = p.layers[i];
+  if (cur?.mask) { toast("Esta camada já é uma máscara."); return; }
+  const m = { ...makeLayer(`Máscara de ${cur?.name ?? "camada"}`.slice(0, 60)), mask: true, ...(cur?.folder ? { folder: cur.folder } : {}) };
+  edit((q) => {
+    const layers = [...q.layers];
+    // fica acima da ativa e das recortadas/máscaras que já estão presas a ela
+    let at = i + 1;
+    while (at < layers.length && (layers[at].clip || layers[at].mask)) at++;
+    layers.splice(at, 0, m);
+    return { ...q, layers };
+  });
+  setActive(m.id);
+  toast("Máscara criada: o que você desenhar nela esconde a camada de baixo. Apague o traço da máscara para mostrar de novo.");
+}
+export function toggleAlphaLock(id = activeLayerId(page())) {
+  edit((q) => patchLayer(q, id, { alphaLock: q.layers.find((l) => l.id === id)?.alphaLock ? undefined : true }));
+}
+export function toggleReference(id = activeLayerId(page())) {
+  edit((q) => patchLayer(q, id, { reference: q.layers.find((l) => l.id === id)?.reference ? undefined : true }));
+}

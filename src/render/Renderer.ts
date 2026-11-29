@@ -343,6 +343,7 @@ export class Renderer {
       }
     }
     const eraseIn = new Set<{ root: Container }>();
+    let anyLock = false;
     for (let i = 0; i < elements.length; i++) {
       const el = elements[i];
       alive.add(el.id);
@@ -364,6 +365,10 @@ export class Renderer {
       // camada certa (o elemento pode ter mudado de camada) e ordem dentro dela (trazer para frente/enviar para trás)
       const box = boxOf(el);
       if (el.type === "stroke" && el.dyn?.erase) eraseIn.add(box);
+      // travar transparência (0.24): só pinta onde a camada já tem conteúdo embaixo (source-atop dentro da camada isolada)
+      const lockBlend = el.alphaLock ? CLIP_BLEND : "normal";
+      if (el.alphaLock) { eraseIn.add(box); anyLock = true; }
+      if (n.g.blendMode !== lockBlend && (el.alphaLock || n.g.blendMode === CLIP_BLEND)) n.g.blendMode = lockBlend;
       const parent = el.type === "frame" ? box.frames : box.committed;
       if (n.g.parent !== parent) parent.addChild(n.g);
       if (n.g.zIndex !== i) n.g.zIndex = i;
@@ -373,6 +378,7 @@ export class Renderer {
     }
     // borracha de pincel (0.20): a camada que tem traços-borracha é desenhada à parte, senão o "apagar" furaria o papel
     for (const b of boxes.values()) this.isolate(b.root, eraseIn.has(b) || (this.eraseLiveBox === b));
+    if (anyLock) this.needBackBuffer();
     for (const [id, n] of this.nodes) {
       if (!alive.has(id)) {
         n.g.destroy({ children: true });
@@ -382,6 +388,10 @@ export class Renderer {
     }
   }
 
+  private needBackBuffer() {
+    const bb = (this.app.renderer as unknown as { backBuffer?: { useBackBuffer: boolean } }).backBuffer;
+    if (bb) bb.useBackBuffer = true;
+  }
   private isolateFilter = new AlphaFilter({ alpha: 1 });
   private isolate(c: Container, on: boolean) {
     const has = !!c.filters && (c.filters as unknown[]).includes(this.isolateFilter);
@@ -449,7 +459,9 @@ export class Renderer {
         place(b.root, g!, k + 1);
         b.root.visible = l.visible;
         b.root.alpha = l.opacity;
-        if (b.root.blendMode !== CLIP_BLEND) b.root.blendMode = CLIP_BLEND;
+        // máscara (0.24): o que está nela FURA a base (e as recortadas abaixo dela)
+        const mb = l.mask ? "erase" : CLIP_BLEND;
+        if (b.root.blendMode !== mb) b.root.blendMode = mb;
       });
     });
     for (const [id, g] of this.clipBox) {
@@ -465,7 +477,8 @@ export class Renderer {
     });
     // a cópia da tela por quadro só quando algum modo de mesclagem precisa ler o que está embaixo
     const bb = (this.app.renderer as unknown as { backBuffer?: { useBackBuffer: boolean } }).backBuffer;
-    if (bb) bb.useBackBuffer = list.some((l) => l.visible && needsBackBuffer(l.blend));
+    // o recorte (`hm-clip`) também é um modo avançado: precisa da cópia mesmo dentro do contêiner isolado
+    if (bb) bb.useBackBuffer = list.some((l) => l.visible && (needsBackBuffer(l.blend) || (l.clip && !l.mask)));
     return this.layerBox;
   }
 
@@ -930,8 +943,10 @@ export class Renderer {
   // ---------------- pré-visualização ao vivo ----------------
   // Refaz só o contorno do traço/forma EM ANDAMENTO (custo proporcional a ele, não à página).
 
-  beginLive(style: InkStyle, layerId?: string) {
-    const erase = !!style.dyn?.erase;
+  beginLive(style: InkStyle, layerId?: string, alphaLock = false) {
+    const erase = !!style.dyn?.erase || alphaLock;
+    this.liveInk.blendMode = alphaLock && !style.dyn?.erase ? CLIP_BLEND : "normal";
+    if (alphaLock) this.needBackBuffer();
     if (erase) {
       // apagar ao vivo: o traço entra NA camada (isolada) para furar só o que está nela; sem página congelada
       const box = this.layerBox.get(layerId ?? "") ?? this.layerBox.values().next().value ?? null;
@@ -967,6 +982,7 @@ export class Renderer {
 
   endLive() {
     this.unfreeze();
+    this.liveInk.blendMode = "normal";
     if (this.eraseLiveBox) {
       this.eraseLiveBox = null;
       this.world.addChild(this.liveInk);

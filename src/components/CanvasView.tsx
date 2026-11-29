@@ -30,6 +30,7 @@ import { useEmbedView } from "../core/embedView";
 import { useAlgo } from "../core/algoView";
 import { activeLayerId, interactiveElements, isEraseStroke, layerIdOf } from "../core/layers";
 import { hiddenIds } from "../core/groups";
+import { effectiveLayers } from "../core/layerFolders";
 import { loadFonts } from "../core/text";
 import { useGroupCtx } from "../core/groupActions";
 import { wheelFlip } from "../core/pageView";
@@ -353,7 +354,7 @@ export function CanvasView() {
       renderer.setPaper(page.paper, page.background, page.paperScale ?? 1, page.lineColor ?? null);
       renderer.setTransparent(!!page.transparent && !!page.size);
       renderer.setSheet(page.size ?? null);
-      renderer.syncPage(page.elements, page.layers, hiddenIds(page));
+      renderer.syncPage(page.elements, effectiveLayers(page), hiddenIds(page));
       syncRulers();
       // Poda ids de elementos que não existem mais (apagados, desfeitos…).
       const alive = new Set(page.elements.map((e) => e.id));
@@ -564,7 +565,8 @@ export function CanvasView() {
                 if (g.constrained || g.copies.length) guide = eraserInk ? { ...g, copies: [] } : g;
               }
               points = [guided(p0)];
-              renderer.beginLive(inkStyle(), activeLayerId(pg0));
+              const lid = activeLayerId(pg0);
+              renderer.beginLive(inkStyle(), lid, !!pg0.layers.find((l) => l.id === lid)?.alphaLock);
               if (guide?.copies.length) renderer.setLiveCopies(guide.copies);
               renderer.updateLive(points);
               holdAt = null;

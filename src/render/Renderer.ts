@@ -22,6 +22,8 @@ import { figurePrims } from "../core/figures";
 import { paintBlock } from "./blockPaint";
 import { AlgoOverlay } from "../core/algoView";
 import { arrowHead } from "./figureSvg";
+import { drawRulers } from "./rulerDraw";
+import type { Ruler } from "../core/rulers";
 
 const LINE = "#1B2233";
 const INDIGO = "#2F4B8F"; // padrão; o usuário troca em Aparência (setLook)
@@ -90,6 +92,15 @@ export class Renderer {
   /** Execução de algoritmo: anéis, arestas e etiquetas por cima dos elementos (mundo), fora do documento. */
   private algoLayer = new Container();
   private liveInk = new InkNode();
+  /** Cópias da simetria durante o traço (0.22): uma por transformação, mesmos pontos transformados. */
+  private liveCopies = new Container();
+  private copyFns: ((p: InkPoint) => InkPoint)[] = [];
+  /** Réguas da página (0.22), por cima dos elementos. */
+  private rulerLayer = new Graphics();
+  private rulers: Ruler[] = [];
+  private rulerActive: string | null = null;
+  private rulerSnap = true;
+  private rulerEditing = false;
   private selLayer = new Graphics();
   private overlay = new Graphics();
   /** Ponteiro laser: rastro que some sozinho (tela), nunca vai para o documento. */
@@ -131,7 +142,7 @@ export class Renderer {
       autoDensity: true,
       powerPreference: "high-performance",
     });
-    this.world.addChild(this.elementsMask, this.layerRoot, this.algoLayer, this.live, this.liveInk);
+    this.world.addChild(this.elementsMask, this.layerRoot, this.algoLayer, this.rulerLayer, this.live, this.liveInk, this.liveCopies);
     this.checker = new TilingSprite({ texture: checkerTexture(), width: 1, height: 1 });
     this.checker.visible = false;
     this.app.stage.addChild(this.sheetLayer, this.checker, this.paperMask, this.paperLayer, this.world, this.selLayer, this.overlay, this.laserLayer);
@@ -143,7 +154,7 @@ export class Renderer {
     // Redesenha o papel se a janela mudar de tamanho.
     this.app.ticker.add(() => {
       const { width, height } = this.app.screen;
-      if (width !== this.paperSize.w || height !== this.paperSize.h) this.drawPaper();
+      if (width !== this.paperSize.w || height !== this.paperSize.h) { this.drawPaper(); this.drawRulerLayer(); }
       if (this.laserActive) this.drawLaser();
       else if (this.laserDirty) { this.laserDirty = false; this.laserLayer.clear(); this.dirty = true; }
       // Eventos de ponteiro podem chegar muito mais rápido que a tela. Agrupa-os por frame:
@@ -151,7 +162,9 @@ export class Renderer {
       if (this.liveDirty && this.liveStyle && this.pendingLivePoints) {
         this.liveDirty = false;
         // Mesma geometria durante o gesto e depois de soltar: nada "salta" no pointerup.
-        this.liveInk.setStroke(decimateForPreview(this.pendingLivePoints), this.liveStyle);
+        const pts = decimateForPreview(this.pendingLivePoints);
+        this.liveInk.setStroke(pts, this.liveStyle);
+        for (let i = 0; i < this.copyFns.length; i++) (this.liveCopies.children[i] as InkNode).setStroke(pts.map(this.copyFns[i]), this.liveStyle);
         this.dirty = true;
       }
       this.frame();
@@ -170,7 +183,37 @@ export class Renderer {
     this.sheetLayer.scale.set(cam.zoom);
     this.drawPaper();
     this.drawSelection();
+    this.drawRulerLayer();
     this.scheduleTextRes();
+  }
+
+  /** Réguas da página (0.22): `active` realça uma; `snap` = encaixe geral ligado (desligado = cinza). */
+  setRulers(rulers: Ruler[] | undefined, active: string | null, snap: boolean, editing = false) {
+    this.rulers = rulers ?? [];
+    this.rulerEditing = editing;
+    this.rulerActive = active;
+    this.rulerSnap = snap;
+    this.drawRulerLayer();
+  }
+
+  private drawRulerLayer() {
+    if (!this.ready) return;
+    if (!this.rulers.length) { if (this.rulerLayer.visible) { this.rulerLayer.clear(); this.rulerLayer.visible = false; } return; }
+    this.rulerLayer.visible = true;
+    const { width, height } = this.app.screen;
+    const c = this.cam;
+    drawRulers(this.rulerLayer, this.rulers, this.rulerActive,
+      { x0: -c.x / c.zoom, y0: -c.y / c.zoom, x1: (width - c.x) / c.zoom, y1: (height - c.y) / c.zoom, zoom: c.zoom }, this.rulerSnap, this.rulerEditing);
+  }
+
+  /** Simetria: cópias do traço ao vivo (chame depois de `beginLive`). */
+  setLiveCopies(fns: ((p: InkPoint) => InkPoint)[]) {
+    this.copyFns = fns;
+    while (this.liveCopies.children.length < fns.length) this.liveCopies.addChild(new InkNode());
+    this.liveCopies.children.forEach((n, i) => {
+      n.visible = i < fns.length;
+      if (i < fns.length && this.liveStyle) (n as InkNode).setStroke([], this.liveStyle);
+    });
   }
 
   setPaper(kind: PaperKind, bg: string, scale = 1, line: string | null = null) {
@@ -850,7 +893,7 @@ export class Renderer {
     if (width < 1 || height < 1 || cv.width < 1) return;
     // fotografa tudo menos o que muda durante o traço: desenha o quadro normal NA TELA e copia os pixels dela para um
     // canvas 2D (cópia exata — renderizar numa textura à parte dava um antisserrilhado um pouco diferente e a página "piscava")
-    const live = [this.live, this.liveInk, this.selLayer, this.overlay, this.laserLayer];
+    const live = [this.live, this.liveInk, this.liveCopies, this.selLayer, this.overlay, this.laserLayer];
     const was = live.map((c) => c.visible);
     live.forEach((c) => (c.visible = false));
     try {
@@ -872,7 +915,7 @@ export class Renderer {
     this.freezeSprite.position.set(0, 0);
     this.freezeSprite.setSize(width, height);
     this.freezeSprite.visible = true;
-    const still = [this.sheetLayer, this.checker, this.paperLayer, this.layerRoot, this.algoLayer].filter((c): c is Container => !!c);
+    const still = [this.sheetLayer, this.checker, this.paperLayer, this.layerRoot, this.algoLayer, this.rulerLayer].filter((c): c is Container => !!c);
     this.frozen = still.map((c) => ({ c, v: c.visible }));
     still.forEach((c) => (c.visible = false));
   }
@@ -932,6 +975,10 @@ export class Renderer {
     this.live.alpha = 1;
     this.live.blendMode = "normal";
     this.liveInk.setStroke([], { color: "#000000", width: 1, sens: 0, taper: 0, brush: "pen", opacity: 1 });
+    if (this.copyFns.length) {
+      for (const n of this.liveCopies.children) { (n as InkNode).setStroke([], { color: "#000000", width: 1, sens: 0, taper: 0, brush: "pen", opacity: 1 }); n.visible = false; }
+      this.copyFns = [];
+    }
     this.liveStyle = null;
     this.pendingLivePoints = null;
     this.liveDirty = false;

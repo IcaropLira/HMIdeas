@@ -1,3 +1,4 @@
+import type { RulerKind } from "./rulers";
 import { registerDocAssets, withAssets } from "./assets";
 import type { ElCategory } from "./handwriting";
 import { DEFAULT_ENGINE, EngineCfg, EngineId, cleanEngineCfg, engineDef } from "./engine";
@@ -20,7 +21,7 @@ export const ERASER_MODES: [EraserMode, string, string][] = [
   ["soft", "Goma suave", "Borda macia que vai clareando aos poucos (só na camada ativa)"],
   ["intersect", "Até a interseção", "Apaga o trecho do traço até onde ele cruza outro traço"],
 ];
-export type ToolId = "pen" | "eraser" | "hand" | "select" | "lasso" | "text" | "mindmap" | "frame" | "laser" | "laserpen" | "vertex" | "edge" | "tape" | ShapeType | LinearType;
+export type ToolId = "pen" | "eraser" | "hand" | "select" | "lasso" | "text" | "mindmap" | "frame" | "laser" | "laserpen" | "vertex" | "edge" | "tape" | "ruler" | ShapeType | LinearType;
 
 const HISTORY_LIMIT = 200;
 
@@ -399,6 +400,12 @@ interface ToolState {
   /** Fita: cor e padrão das novas. */
   tapeColor: string;
   tapePattern: "stripes" | "solid" | "dots";
+  /** Réguas (0.22): tipo da próxima, pontos de fuga, fatias da simetria, espelho e o encaixe geral (Ctrl+1). */
+  rulerKind: RulerKind;
+  rulerPoints: 1 | 2 | 3;
+  rulerCount: number;
+  rulerMirror: boolean;
+  rulersSnap: boolean;
   setTool: (t: ToolId) => void;
   /** Troca o brush (e a cor, se o brush tiver cor própria ou já tiver sido usado com outra). */
   setBrush: (id: string) => void;
@@ -455,6 +462,11 @@ export const useTool = create<ToolState>()(
       scribbleErase: true,
       tapeColor: "#F2B33D",
       tapePattern: "stripes",
+      rulerKind: "line",
+      rulerPoints: 2,
+      rulerCount: 2,
+      rulerMirror: true,
+      rulersSnap: true,
       engine: DEFAULT_ENGINE,
       engineCfg: engineDef(DEFAULT_ENGINE).cfg,
       setTool: (tool) => set({ tool, picking: false }),
@@ -514,6 +526,11 @@ export const useTool = create<ToolState>()(
         scribbleErase: s.scribbleErase,
         tapeColor: s.tapeColor,
         tapePattern: s.tapePattern,
+        rulerKind: s.rulerKind,
+        rulerPoints: s.rulerPoints,
+        rulerCount: s.rulerCount,
+        rulerMirror: s.rulerMirror,
+        rulersSnap: s.rulersSnap,
         engine: s.engine,
         engineCfg: s.engineCfg,
       }),

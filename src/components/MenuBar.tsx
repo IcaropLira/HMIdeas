@@ -18,7 +18,7 @@ const MENUS: { label: string; items: () => Item[] }[] = [
     ...(isTauri() ? [] : [{ label: "Baixar o app", act: () => { location.href = `${import.meta.env.BASE_URL}download.html`; } } as Item])] },
   { label: "Editar", items: () => ["edit.undo", "edit.redo", "-", "edit.cut", "edit.copy", "edit.paste", "edit.duplicate", "edit.delete", "-",
     "edit.selectAll", "edit.selectAllPage", "edit.selectSame", "edit.escape", "-", "edit.text", "edit.eyedropper", "-", "edit.settings", "help.shortcuts"] },
-  { label: "Exibir", items: () => ["view.zoomIn", "view.zoomOut", "view.zoom100", "view.fitAll", "view.fitSel", "-", "view.snapGrid", "view.smartGuides", "-",
+  { label: "Exibir", items: () => ["view.zoomIn", "view.zoomOut", "view.zoom100", "view.fitAll", "view.fitSel", "-", "view.snapGrid", "view.smartGuides", "ruler.snap", "ruler.clear", "-",
     "view.rotLeft", "view.rotRight", "view.rotReset", "view.flip", "-", "view.pages", "view.menubar", "view.optionsbar", "view.statusbar", "view.pills", "-", "view.focus"] },
   { label: "Inserir", items: () => ["insert.library", "insert.templates", "insert.mapTemplates", "-", "insert.sticky", "insert.todo", "insert.table", "insert.card", "insert.pageBlock", "-", "file.attach", "tool.text", "tool.mindmap", "tool.frame"] },
   { label: "Objeto", items: () => ["obj.group", "obj.ungroup", "obj.release", "-", "obj.enter", "obj.exit", "-", "obj.lock", "obj.unlockAll", "obj.hide", "obj.showAll", "-", "obj.frame", "obj.edit", "obj.connect"] },

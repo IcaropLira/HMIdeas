@@ -46,10 +46,12 @@ import { applyPreset, currentToolCmd, noteCommand, savePreset, startRecording, s
 import { zSelection } from "./LayersPanel";
 import { copyWithMark, pasteFromButton } from "./clipboard";
 import { insertBlock } from "./BlockGallery";
+import { clearRulers } from "./rulerActions";
+import { RULER_KINDS } from "../core/rulers";
 
 export type CmdCat =
-  | "Arquivo" | "Editar" | "Exibir" | "Inserir" | "Objeto" | "Camada" | "Organizar" | "Ferramentas" | "Pincéis" | "Presets" | "Macros" | "Mapa mental" | "Janela" | "Ajuda";
-export const CATEGORIES: CmdCat[] = ["Arquivo", "Editar", "Exibir", "Inserir", "Objeto", "Camada", "Organizar", "Ferramentas", "Pincéis", "Presets", "Macros", "Mapa mental", "Janela", "Ajuda"];
+  | "Arquivo" | "Editar" | "Exibir" | "Inserir" | "Objeto" | "Camada" | "Organizar" | "Ferramentas" | "Réguas" | "Pincéis" | "Presets" | "Macros" | "Mapa mental" | "Janela" | "Ajuda";
+export const CATEGORIES: CmdCat[] = ["Arquivo", "Editar", "Exibir", "Inserir", "Objeto", "Camada", "Organizar", "Ferramentas", "Réguas", "Pincéis", "Presets", "Macros", "Mapa mental", "Janela", "Ajuda"];
 
 export interface Command extends KeyedCommand {
   cat: CmdCat;
@@ -139,6 +141,7 @@ const TOOLS: [ToolId, string, string[]][] = [
   ["ellipse", "Elipse", ["O", "4"]], ["arrow", "Seta", ["A", "5"]], ["line", "Linha", ["6"]], ["mindmap", "Mapa mental", ["M"]],
   ["frame", "Quadro", ["F"]], ["vertex", "Vértice (grafo)", ["N"]], ["edge", "Aresta (grafo)", ["G"]], ["laser", "Ponteiro laser", ["Z"]],
   ["laserpen", "Caneta laser", ["Shift+Z"]], ["tape", "Fita (esconder)", ["U"]],
+  ["ruler", "Réguas", ["Shift+L"]],
 ];
 
 function buildCommands(): Command[] {
@@ -308,6 +311,9 @@ function buildCommands(): Command[] {
     { id: "tool.sizeUp", cat: "Ferramentas", label: "Aumentar espessura/borracha", keys: ["]"], repeat: true, run: () => brushSize(1) },
     { id: "tool.sizeDown", cat: "Ferramentas", label: "Diminuir espessura/borracha", keys: ["["], repeat: true, run: () => brushSize(-1) },
     { id: "tool.eraserMode", cat: "Ferramentas", label: "Borracha: próximo modo (traço, trecho, pincel, goma suave, interseção)", keys: ["Shift+E"], run: () => { const t = useTool.getState(); const i = ERASER_MODES.findIndex((m) => m[0] === t.eraserMode); const next = ERASER_MODES[(i + 1) % ERASER_MODES.length]; t.set({ eraserMode: next[0] }); t.setTool("eraser"); useUI.getState().showToast(`Borracha: ${next[1]}`); } },
+    { id: "ruler.snap", cat: "Réguas", label: "Encaixar nas réguas", keys: ["Alt+1"], keywords: "regua guia simetria perspectiva snap", checked: () => useTool.getState().rulersSnap, run: () => { const t = useTool.getState(); t.set({ rulersSnap: !t.rulersSnap }); useUI.getState().showToast(t.rulersSnap ? "Réguas desligadas (o traço sai livre)." : "Réguas ligadas."); } },
+    { id: "ruler.clear", cat: "Réguas", label: "Apagar as réguas da página", keys: [], run: () => clearRulers() },
+    ...RULER_KINDS.map((k): Command => ({ id: `ruler.${k.id}`, cat: "Réguas", label: `Régua: ${k.label}`, keys: [], keywords: k.hint, run: () => { const t = useTool.getState(); t.set({ rulerKind: k.id }); t.setTool("ruler"); } })),
     { id: "tool.recognize", cat: "Ferramentas", label: "Caneta: reconhecer formas", keys: ["Shift+R"], checked: () => useTool.getState().recognize, run: () => useTool.getState().set({ recognize: !useTool.getState().recognize }) },
     { id: "tool.fingerDraws", cat: "Ferramentas", label: "Desenhar com o dedo", checked: () => useTool.getState().fingerDraws, run: () => useTool.getState().set({ fingerDraws: !useTool.getState().fingerDraws }) },
 
@@ -506,7 +512,7 @@ const NOT_TOOL = ["tool.sizeUp", "tool.sizeDown", "tool.eraserMode", "tool.recog
 let hold: { tool: ToolId; brush: string; at: number; code: string } | null = null;
 let mod: { key: "Control" | "Alt"; timer: ReturnType<typeof setTimeout> | null; prev: ToolId | null; active: boolean } | null = null;
 const HOLD_MS = 350;
-const DRAWING: ToolId[] = ["pen", "eraser", "tape", "rect", "ellipse", "diamond", "arrow", "line", "text", "laser", "laserpen", "mindmap", "frame", "vertex", "edge"];
+const DRAWING: ToolId[] = ["pen", "eraser", "tape", "ruler", "rect", "ellipse", "diamond", "arrow", "line", "text", "laser", "laserpen", "mindmap", "frame", "vertex", "edge"];
 
 function cancelModHold() {
   if (mod && !mod.active && mod.timer) { clearTimeout(mod.timer); mod = null; }

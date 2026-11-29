@@ -127,6 +127,9 @@ HM Ideas é um app próprio de quadro branco + caderno de anotações com caneta
 - [x] 0.21 (Interfaces Clip Studio e GoodNotes): áreas de trabalho com visual próprio, painéis Subferramenta/Tamanho do pincel/Roda de cores/
   Propriedades da camada, barra de cima, faixa de canetas (3 espessuras + cores), conta-gotas na barra, girar/espelhar a tela, cor secundária (X)
 - [ ] 0.21: com a tela girada, editores de texto/bloco e arrastar arquivos ainda usam as coordenadas da tela reta
+- [x] 0.22 (Réguas): linear, paralela, radial (linhas de foco), concêntrica, simetria (espelho e caleidoscópio até 12) e perspectiva de
+  1/2/3 pontos; criar/ajustar/mover com a ferramenta Réguas (Shift+L), encaixe geral (Alt+1), desfazível e salvo na página
+- [ ] 0.22: réguas de curva/figura/olho de peixe, guias e encaixe das formas/linhas nas réguas; calibrar a tolerância da régua linear com caneta real
 - [ ] M3: **Reconhecimento de formas, escrita→texto, busca em manuscrito**, templates, adesivos, áudio
 
 ## Brushes (pincéis)
@@ -641,3 +644,19 @@ O dono NÃO baixa zip a cada mudança. Ele aplica **patches** com `npm run patch
 - **Girar/espelhar a vista** (`useView.rot/flip`, `ViewControls`, comandos `view.rot*`/`view.flip`): CSS no `.canvas-host` (girado ele vira um
   quadrado da diagonal da janela, e a câmera é deslocada para a vista não pular); `InputController.toLocal` desfaz o giro/espelho nos pontos e na
   roda. O documento não muda. Limitação: overlays DOM fora do host (editores de texto/bloco) não giram junto.
+
+### Réguas (0.22)
+- `core/rulers.ts` (puro): `Ruler` (`kind`, `a`, `b`, `c?`, `points`, `count`, `mirror`, `visible`, `snap`), `cleanRulers` (máx. 40),
+  `makeRuler`, `rulerHandleAt`, `symmetryTransforms` e `beginGuide`. `Page.rulers?` é aditivo (`normalizeDoc`; `.hiraku` segue `version: 1`).
+- **Guia do traço**: `beginGuide(rulers, início, tol, decide)` decide UMA vez como o traço é preso e devolve `apply` (projeta cada ponto) e
+  `copies` (simetria). Régua linear só pega o traço que começa a ≤ `tol` dela (24 px de tela); senão vale a primeira régua "de campo"
+  (paralela, radial, concêntrica, perspectiva). Perspectiva espera o traço andar `decide` (10 px) e escolhe a direção mais alinhada entre os
+  pontos de fuga, a vertical (1 e 2 pontos) e a horizontal (1 ponto). Régua escondida ou sem encaixe não guia; `useTool.rulersSnap` desliga tudo.
+- `CanvasView`: o guia entra depois do estabilizador (`guided` em `smoothStep`, previsão e linha de chegada), então a prévia = o gravado.
+  Traço preso pula reconhecimento de forma, segurar-para-forma e rabisco. Simetria grava o traço e as cópias num passo (`addElements`);
+  ao vivo as cópias são `InkNode`s extras (`Renderer.setLiveCopies`, mesmos pontos transformados, uma vez por quadro). Borracha usa o guia sem cópias.
+- Desenho: `render/rulerDraw.ts` (mundo, espessura constante na tela; refeito em `setCamera`/redimensionar, entra na foto do `freeze`).
+  Roxo = encaixando; cinza = encaixe desligado; escondidas só aparecem (bem fracas) com a ferramenta Réguas para poderem ser reexibidas.
+- Ferramenta `ruler` (Shift+L): arrastar no vazio cria (Shift trava 15°; toque cria uma de tamanho padrão), arrastar uma bolinha ajusta, arrastar
+  a linha (ou o círculo da concêntrica) move. Arraste usa `previewRulers` + `endPreview` (um passo de desfazer). Régua escolhida em
+  `useRulerUI` (fora do desfazer). Opções em `ToolOptions` (`RulerOptions`); comandos `ruler.*` (categoria "Réguas", menu Exibir).

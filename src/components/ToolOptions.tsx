@@ -18,6 +18,8 @@ import { useUI } from "../core/ui";
 import { TextBar, TextPanelBody } from "./TextControls";
 import { Icon } from "./Icon";
 import { runCommand, withKey } from "./commands";
+import { RULER_KINDS, RulerKind } from "../core/rulers";
+import { clearRulers, removeRuler, updateRuler, useRulerUI } from "./rulerActions";
 
 type Mode = "bar" | "panel";
 
@@ -201,6 +203,7 @@ export function ToolOptions({ mode }: { mode: Mode }) {
       </>
     );
   }
+  if (tool === "ruler") return <RulerOptions mode={mode} />;
   if (tool === "tape") {
     return (
       <>
@@ -321,7 +324,7 @@ export function OptionsBar() {
   const hasSel = useSel((s) => s.ids.length > 0);
   const tool = useTool((s) => s.tool);
   const editing = useEdit((s) => !!s.session);
-  const name = hasSel && !editing ? "Seleção" : ({ select: "Selecionar", lasso: "Laço", pen: "Caneta", eraser: "Borracha", hand: "Mão", text: "Texto", rect: "Retângulo", ellipse: "Elipse", diamond: "Losango", arrow: "Seta", line: "Linha", mindmap: "Mapa mental", frame: "Quadro", laser: "Laser", laserpen: "Caneta laser", tape: "Fita", vertex: "Vértice", edge: "Aresta" } as Record<string, string>)[tool] ?? tool;
+  const name = hasSel && !editing ? "Seleção" : ({ select: "Selecionar", lasso: "Laço", pen: "Caneta", eraser: "Borracha", hand: "Mão", text: "Texto", rect: "Retângulo", ellipse: "Elipse", diamond: "Losango", arrow: "Seta", line: "Linha", mindmap: "Mapa mental", frame: "Quadro", laser: "Laser", laserpen: "Caneta laser", tape: "Fita", ruler: "Réguas", vertex: "Vértice", edge: "Aresta" } as Record<string, string>)[tool] ?? tool;
   return (
     <div className="optionsbar" role="toolbar" aria-label={`Opções: ${name}`} data-text-ui={editing ? "" : undefined}>
       <button className="ob-name" onClick={() => showPanel("props")} title="Abrir o painel Propriedades">{name}</button>
@@ -332,5 +335,55 @@ export function OptionsBar() {
       <button className="btn sm" onClick={() => useDoc.getState().redo()} aria-label="Refazer" title={withKey("Refazer", "edit.redo")}><Icon size={18}><path d="M15 14l5-5-5-5" /><path d="M20 9H10a6 6 0 000 12h3" /></Icon></button>
       <button className="btn sm" onClick={() => useUI.getState().setLibraryOpen(true)} aria-label="Biblioteca" title={withKey("Biblioteca de blocos", "insert.library")}><Icon size={18}><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><path d="M16.5 13v7M13 16.5h7" /></Icon></button>
     </div>
+  );
+}
+
+const NO_RULERS: never[] = [];
+
+/** Réguas (0.22): tipo da próxima, ajustes da régua escolhida e encaixe geral. */
+function RulerOptions({ mode }: { mode: Mode }) {
+  const t = useTool();
+  const rulers = useDoc((s) => selectActivePage(s).rulers ?? NO_RULERS);
+  const activeId = useRulerUI((s) => s.active);
+  const act = rulers.find((r) => r.id === activeId) ?? null;
+  const count = act?.kind === "symmetry" ? act.count ?? 2 : t.rulerCount;
+  const mirror = act?.kind === "symmetry" ? act.mirror !== false : t.rulerMirror;
+  const points = act?.kind === "perspective" ? act.points ?? 2 : t.rulerPoints;
+  const kind = act?.kind ?? t.rulerKind;
+  const setCount = (n: number) => { t.set({ rulerCount: n }); if (act?.kind === "symmetry") updateRuler(act.id, { count: n }); };
+  const setMirror = (m: boolean) => { t.set({ rulerMirror: m }); if (act?.kind === "symmetry") updateRuler(act.id, { mirror: m }); };
+  const setPoints = (p: 1 | 2 | 3) => {
+    t.set({ rulerPoints: p });
+    if (act?.kind === "perspective") {
+      const d = Math.hypot(act.b.x - act.a.x, act.b.y - act.a.y) || 400;
+      updateRuler(act.id, { points: p, ...(p === 3 && !act.c ? { c: { x: (act.a.x + act.b.x) / 2, y: (act.a.y + act.b.y) / 2 + d } } : {}) });
+    }
+  };
+  return (
+    <>
+      <Field label="Nova régua" mode={mode}>
+        <Seg<RulerKind> label="Tipo da régua" value={t.rulerKind} onChange={(v) => { t.set({ rulerKind: v }); useRulerUI.getState().set(null); }}
+          options={RULER_KINDS.map((k) => [k.id, k.label, k.hint])} />
+      </Field>
+      {kind === "symmetry" && (
+        <>
+          <Field label="Linhas" mode={mode}><Range label="Número de linhas da simetria" value={count} min={2} max={12} step={1} onChange={setCount} fmt={(v) => String(v)} /></Field>
+          {count > 2 && <button className={mirror ? "chip on" : "chip"} aria-pressed={mirror} onClick={() => setMirror(!mirror)} title="Também espelha cada fatia (caleidoscópio)">Espelhar</button>}
+        </>
+      )}
+      {kind === "perspective" && (
+        <Field label="Pontos" mode={mode}><Seg<"1" | "2" | "3"> label="Pontos de fuga" value={String(points) as "1" | "2" | "3"} onChange={(v) => setPoints(+v as 1 | 2 | 3)} options={[["1", "1 ponto"], ["2", "2 pontos"], ["3", "3 pontos"]]} /></Field>
+      )}
+      {act && (
+        <>
+          <button className={act.snap !== false ? "chip on" : "chip"} aria-pressed={act.snap !== false} onClick={() => updateRuler(act.id, { snap: act.snap === false })} title="O traço gruda nesta régua">Encaixar nesta</button>
+          <button className="chip" onClick={() => updateRuler(act.id, { visible: act.visible === false })} title="Esconder a régua (escondida não guia)">{act.visible === false ? "Mostrar" : "Esconder"}</button>
+          <button className="chip" onClick={() => removeRuler(act.id)}>Apagar régua</button>
+        </>
+      )}
+      <button className={t.rulersSnap ? "chip on" : "chip"} aria-pressed={t.rulersSnap} onClick={() => runCommand("ruler.snap")} title={withKey("Encaixar nas réguas", "ruler.snap")}>Réguas ligadas</button>
+      {rulers.length > 0 && <button className="chip" onClick={() => clearRulers()}>Apagar todas ({rulers.length})</button>}
+      <span className="ob-hint">Arraste para criar (Shift trava 15°). Arraste as bolinhas para ajustar e a linha para mover. Com a caneta, o traço segue a régua.</span>
+    </>
   );
 }

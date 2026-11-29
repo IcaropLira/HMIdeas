@@ -226,6 +226,7 @@ export function Toolbar() {
     laser: <ToolGroupBtn group="laser" label="Laser" items={[ti("laser", "Ponteiro laser", ICON.laser), ti("laserpen", "Caneta laser", ICON.laserpen)]} />,
     pens: <FavPens compact />,
     tape: toolBtn("tape", "Fita", <><path d="M3 9l15-5 3 9-15 5z" /><path d="M7 10.5l2.5 6.5M11 9.2l2.5 6.5M15 7.8l2.5 6.5" /></>, "Fita (U): arraste por cima para esconder; um toque revela"),
+    ruler: toolBtn("ruler", "Réguas", <><path d="M3 17L17 3l4 4L7 21z" /><path d="M7 13l2 2M10 10l2 2M13 7l2 2" /></>, "Réguas (Shift+L): arraste para criar; Alt+1 liga/desliga o encaixe"),
     hand: <ToolGroupBtn group="hand" label="Navegar" items={[ti("hand", "Mover tela", ICON.hand)]} />,
     shape: <ToolGroupBtn group="shape" label="Formas" items={SHAPE_TYPES.map((sh) => ti(sh, SHAPE_META[sh].label, SHAPE_META[sh].icon))} />,
     line: <ToolGroupBtn group="line" label="Linhas e setas" items={[ti("arrow", "Seta", ICON.arrow), ti("line", "Linha", ICON.line)]} />,

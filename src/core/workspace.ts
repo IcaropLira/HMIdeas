@@ -2,7 +2,7 @@
 // aparecem (menu, opções, status). Trocar de área de trabalho NUNCA mexe no documento. O estado é salvo em
 // localStorage; as áreas prontas podem ser alteradas e restauradas ao padrão.
 import { create } from "zustand";
-import { DEFAULT_LAYOUT, Layout, makeLayout, normalizeLayout, useLayout } from "./layout";
+import { DEFAULT_LAYOUT, PHONE_LAYOUT, Layout, makeLayout, normalizeLayout, useLayout } from "./layout";
 import { AccentId, useTheme } from "./theme";
 import { DockLayout, PanelId, clampFloats, dockOf, normalizeDock, openPanel, removePanel, togglePanel } from "./docking";
 
@@ -38,7 +38,7 @@ export const PRESETS: { id: PresetId; name: string; hint: string; make: () => Om
     id: "geral", name: "Geral", hint: "Menus, opções da ferramenta, propriedades e objetos à direita",
     make: () => ({
       chrome: FULL,
-      toolbar: makeLayout({ left: [["select", "pen", "text", "eraser", "laser", "hand"], ["shape", "line", "options", "quick"], ["blocks", "insert", "templates"]], bottom: [["mindmap", "frame", "vertex", "edge"], ["colors", "size"]] }),
+      toolbar: makeLayout({ left: [["select", "pen", "text", "eraser", "laser", "hand"], ["shape", "line", "options", "quick"], ["blocks", "insert", "templates"]], bottom: [["mindmap", "frame"]] }), // 0.28: cor e espessura já estão na barra de opções
       dock: dockOf({ right: { size: 300, stacks: [{ panels: ["props", "transform", "align"], size: 1.1 }, { panels: ["objects", "layers", "history"], size: 1 }] } }),
     }),
   },
@@ -110,7 +110,7 @@ export const PRESETS: { id: PresetId; name: string; hint: string; make: () => Om
     id: "minimalista", name: "Minimalista", hint: "Só o quadro e as barras flutuantes (o visual clássico)",
     make: () => ({
       chrome: { menubar: false, optionsbar: false, statusbar: false, pills: true },
-      toolbar: normalizeLayout(DEFAULT_LAYOUT),
+      toolbar: normalizeLayout(typeof window !== "undefined" && window.innerWidth < 640 ? PHONE_LAYOUT : DEFAULT_LAYOUT),
       dock: dockOf({}),
     }),
   },

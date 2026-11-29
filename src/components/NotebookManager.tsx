@@ -339,7 +339,7 @@ export function NotebookManager() {
         ) : (
           <b title={n.name} onDoubleClick={() => { setRenameId(n.id); setRenameValue(n.name); }}>{n.name}</b>
         )}
-        <small>{n.doc.pages.length} {n.doc.pages.length === 1 ? "página" : "páginas"} · {ago(n.updatedAt)}{n.id === active ? " · aberto" : ""}</small>
+        <small>{n.id === active && <i className="nb-open-dot" title="Aberto agora" />}{n.doc.meta?.kind === "text" ? "Texto" : `${n.doc.pages.length} pág.`} · {ago(n.updatedAt)}</small>
       </div>
       <button className={n.favorite ? "nb-star on" : "nb-star"} onClick={() => void patch(n, { favorite: !n.favorite })} aria-label={n.favorite ? "Tirar dos favoritos" : "Favoritar"} title={n.favorite ? "Tirar dos favoritos" : "Favoritar"}>
         <Icon size={18}><path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" /></Icon>
@@ -410,14 +410,20 @@ export function NotebookManager() {
             <section>
               <div className="nb-new-head">
                 <h2>Novo caderno</h2>
-                <button className="btn sm nb-newdoc" onClick={() => useTextDocGallery.getState().set(true)} title="Documento só de texto, com páginas e subpáginas (Alt+Shift+N)">Documento de texto…</button>
-                <button className="btn sm nb-newdoc" onClick={() => openNewDocument()} title="Escolher tamanho, resolução, unidade e fundo (Ctrl+N)">Novo documento…</button>
                 <div className="seg fmt-seg" role="radiogroup" aria-label="Formato do caderno">
                   {PAGE_SIZES.map((f) => (
                     <button key={f.id} role="radio" aria-checked={fmt === f.id} className={fmt === f.id ? "on" : ""} onClick={() => setFmt(f.id)} title={f.size ? "Caderno com páginas de tamanho fixo" : "Quadro sem bordas (padrão)"}>
                       <FormatIcon size={f.size} />{f.label}
                     </button>
                   ))}
+                </div>
+                <div className="nb-create">
+                  <button className="nb-create-btn" onClick={() => useTextDocGallery.getState().set(true)} title="Documento só de texto, com páginas e subpáginas (Alt+Shift+N)">
+                    <Icon size={20}><path d="M6 3h9l4 4v14H6z" /><path d="M15 3v4h4M9 12h7M9 16h5" /></Icon><span>Documento de texto</span>
+                  </button>
+                  <button className="nb-create-btn" onClick={() => openNewDocument()} title="Tamanho, resolução, unidade e fundo (Ctrl+N)">
+                    <Icon size={20}><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M4 9h3M4 14h3M9 4v3M14 4v3" /></Icon><span>Tamanho livre</span>
+                  </button>
                 </div>
               </div>
               <div className="nb-new">

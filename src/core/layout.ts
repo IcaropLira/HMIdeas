@@ -95,8 +95,15 @@ export function makeLayout(spec: Partial<Record<Side, ItemId[][]>>, floats: { it
 /** Padrão (visual clássico): ferramentas embaixo; criar à esquerda; cor e espessura à direita. */
 export const DEFAULT_LAYOUT: Layout = makeLayout({
   bottom: [["select", "pen", "text", "eraser", "laser", "hand"], ["shape", "line", "options", "quick"], ["undo", "redo"]],
-  left: [["blocks", "insert", "templates"], ["mindmap", "frame", "mapPanel"], ["science", "vertex", "edge"], ["paper"]],
+  // 0.28: o essencial à mão; grafos e ciências ficam na área "Estudos" e na paleta (Ctrl+K)
+  left: [["insert", "blocks", "templates"], ["mindmap", "frame", "paper"]],
   right: [["brushes", "colors", "size"], ["layers"]],
+});
+
+/** Celular (< 640 px): nada de colunas dos lados apertando a barra de baixo — duas fileiras embaixo e as cores à direita. */
+export const PHONE_LAYOUT: Layout = makeLayout({
+  bottom: [["select", "pen", "eraser", "text", "shape", "hand"], ["undo", "redo", "insert", "options", "layers"]],
+  right: [["colors"]],
 });
 
 // ---------------- operações ----------------

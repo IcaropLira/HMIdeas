@@ -15,7 +15,7 @@ import { BlockTiles } from "./BlockGallery";
 import { ElementsPreview } from "./ElementsPreview";
 import { TextPanelBody } from "./TextControls";
 import { ShortcutEditor } from "./ShortcutEditor";
-import { AlignButtons, SelectionOptions, ToolOptions } from "./ToolOptions";
+import { AlignButtons, Hint, SelectionOptions, ToolOptions } from "./ToolOptions";
 import { TransformFields } from "./ContextBar";
 import { Icon } from "./Icon";
 import { allCommands, runCommand, shortcutOf, withKey } from "./commands";
@@ -155,17 +155,17 @@ export function ObjectsPanel() {
         {filter(tree).map((it) => (
           <ObjRow key={`${it.unit.kind}:${it.unit.id}`} it={it} page={page} sel={sel} onDrag={startDrag} drop={drop} collapsed={collapsed} toggle={toggle} />
         ))}
-        {!tree.length && <p className="hint">A página está vazia.</p>}
+        {!tree.length && <p className="obj-empty"><Icon size={26}><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M8 12h8M12 8v8" /></Icon><span>Nada nesta página ainda. Desenhe ou insira algo e ele aparece aqui.</span></p>}
       </div>
       <div className="row tight obj-actions">
         <button className="btn sm" onClick={() => runCommand("obj.group")} title={withKey("Agrupar", "obj.group")} aria-label="Agrupar"><Icon size={17}>{TYPE_ICON.group}</Icon></button>
         <button className="btn sm" onClick={() => runCommand("obj.ungroup")} title={withKey("Desagrupar", "obj.ungroup")} aria-label="Desagrupar"><Icon size={17}><rect x="4" y="4" width="7" height="7" rx="1" /><rect x="13" y="13" width="7" height="7" rx="1" /></Icon></button>
         <button className="btn sm" onClick={() => runCommand("obj.release")} title={withKey("Tirar do grupo", "obj.release")} aria-label="Tirar do grupo"><Icon size={17}><path d="M14 7l-5 5 5 5M20 12H9" /></Icon></button>
         <span className="ob-fill" />
-        <button className="chip" onClick={() => runCommand("obj.showAll")}>Mostrar tudo</button>
-        <button className="chip" onClick={() => runCommand("obj.unlockAll")}>Destravar tudo</button>
+        <button className="btn sm" onClick={() => runCommand("obj.showAll")} title="Mostrar tudo" aria-label="Mostrar tudo"><Icon size={17}><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="2.8" /></Icon></button>
+        <button className="btn sm" onClick={() => runCommand("obj.unlockAll")} title="Destravar tudo" aria-label="Destravar tudo"><Icon size={17}><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 017.5-2" /></Icon></button>
+        <Hint>Arraste as linhas para reordenar ou para dentro de um grupo. Duplo clique renomeia. Shift/Ctrl soma à seleção.</Hint>
       </div>
-      <p className="hint small">Arraste as linhas para reordenar ou para dentro de um grupo. Duplo clique renomeia. Shift/Ctrl soma à seleção.</p>
     </div>
   );
 }
@@ -174,7 +174,7 @@ export function ObjectsPanel() {
 
 export function PropsPanel() {
   const hasSel = useSel((s) => s.ids.length > 0);
-  return <div className="propspanel">{hasSel ? <SelectionOptions mode="panel" /> : <><p className="hint small">Opções da ferramenta ativa (selecione algo para ver as dele).</p><ToolOptions mode="panel" /></>}</div>;
+  return <div className="propspanel">{hasSel ? <SelectionOptions mode="panel" /> : <><ToolOptions mode="panel" /></>}</div>;
 }
 
 export function TransformPanel() {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   addFolder, cleanLibrary, defaultLibrary, folderOf, moveBrush, moveFolder, placeAfter, reconcile, removeFolder, renameFolder, setActiveFolder, toggleFolder,
 } from "./brushLibrary";
+import { PACK_BRUSHES, PACK_SEED } from "./brushPack";
 
 const NATIVE = ["pen", "writer", "pencil", "marker", "paint", "airbrush"].map((id) => ({ id }));
 const ids = (lib: ReturnType<typeof defaultLibrary>) => lib.folders.map((f) => f.id);
@@ -9,7 +10,7 @@ const ids = (lib: ReturnType<typeof defaultLibrary>) => lib.folders.map((f) => f
 describe("biblioteca de pincéis (pastas)", () => {
   it("começa com as pastas do app e cada pincel numa pasta só", () => {
     const lib = defaultLibrary(NATIVE);
-    expect(ids(lib)).toEqual(["canetas", "lapis", "marcadores", "pinceis", "texturas", "aerografo"]);
+    expect(ids(lib)).toEqual(["canetas", "lapis", "marcadores", "pinceis", "texturas", "aerografo", "pack-basico", "pack-tradicional", "pack-mistura", "pack-materiais", "pack-acabamento"]);
     expect(folderOf(lib, "pencil")?.id).toBe("lapis");
     expect(folderOf(lib, "airbrush")?.id).toBe("aerografo");
     // pincéis que não existem saem da pasta
@@ -85,3 +86,43 @@ describe("biblioteca de pincéis (pastas)", () => {
     expect(lib).toEqual({ version: 1, active: "a", folders: [{ id: "a", name: "Pasta", icon: "folder", brushes: ["p"], open: true }, { id: "b", name: "Pasta", icon: "folder", brushes: ["q"], open: false }] });
   });
 });
+
+describe("pastas do pack de pincéis (0.32)", () => {
+  // biblioteca salva antes da 0.32: só as pastas antigas
+  const old = () => ({ version: 1 as const, active: "canetas", folders: [
+    { id: "canetas", name: "Canetas", icon: "pen" as const, brushes: ["pen", "writer"], open: true },
+    { id: "pinceis", name: "Pincéis", icon: "brush" as const, brushes: ["paint"], open: true },
+  ] });
+
+  it("biblioteca antiga ganha as pastas novas no fim, com nome, ícone e a ordem do pack", () => {
+    const lib = reconcile(old(), [...NATIVE, ...PACK_BRUSHES]);
+    expect(ids(lib).slice(0, 2)).toEqual(["canetas", "pinceis"]);
+    expect(ids(lib).slice(-5)).toEqual(["pack-basico", "pack-tradicional", "pack-mistura", "pack-materiais", "pack-acabamento"]);
+    const mat = lib.folders.find((f) => f.id === "pack-materiais")!;
+    expect(mat.name).toBe("Materiais");
+    expect(mat.icon).toBe("leaf");
+    expect(mat.brushes).toEqual(PACK_SEED.find((f) => f.id === "pack-materiais")!.brushes);
+    // os pincéis antigos não saem do lugar
+    expect(folderOf(lib, "paint")?.id).toBe("pinceis");
+    expect(folderOf(lib, "marker")?.id).toBe("marcadores");
+  });
+
+  it("pasta do pack apagada pelo usuário não volta, e pasta com o mesmo nome é aproveitada", () => {
+    let lib = reconcile(old(), [...NATIVE, ...PACK_BRUSHES]);
+    lib = removeFolder(lib, "pack-mistura", "pinceis");
+    lib = reconcile(lib, [...NATIVE, ...PACK_BRUSHES]);
+    expect(ids(lib)).not.toContain("pack-mistura");
+    expect(folderOf(lib, "pack-espatula")?.id).toBe("pinceis");
+
+    const mine = { ...old(), folders: [...old().folders, { id: "meus", name: "Materiais", icon: "star" as const, brushes: [], open: true }] };
+    const lib2 = reconcile(mine, [...NATIVE, ...PACK_BRUSHES]);
+    expect(folderOf(lib2, "pack-grama")?.id).toBe("meus");
+    expect(lib2.folders.filter((f) => f.name === "Materiais")).toHaveLength(1);
+  });
+
+  it("cleanLibrary aceita os ícones novos", () => {
+    const lib = cleanLibrary({ version: 1, active: "a", folders: [{ id: "a", name: "A", icon: "sparkle", brushes: [] }, { id: "b", name: "B", icon: "nada", brushes: [] }] });
+    expect(lib?.folders.map((f) => f.icon)).toEqual(["sparkle", "folder"]);
+  });
+});
+

@@ -7,7 +7,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { clearBindingsTo, rebindAfterChange, reidentify } from "./binding";
 import { relayout } from "./mindmap";
-import { getBrush } from "./brushes";
+import { brushUse, getBrush } from "./brushes";
 import { Camera, defaultCamera } from "./camera";
 import { activeLayerId } from "./layers";
 import type { TextFx } from "./text";
@@ -597,6 +597,25 @@ export const useTool = create<ToolState>()(
  */
 export function pickBrush(id: string) {
   const t = useTool.getState();
+  const b = getBrush(id);
+  // 0.32: pincéis de outra ferramenta (borrachas, esfumar e misturador do pack) levam para ela
+  const use = brushUse(b);
+  if (use === "eraser") {
+    if (t.tool !== "eraser") t.setTool("eraser");
+    t.set({ eraserBrush: b.id, eraserMode: "brush" });
+    return;
+  }
+  if (use) {
+    if (t.tool !== "blur") t.setTool("blur");
+    t.set({ blurBrush: b.id, blurMode: use });
+    return;
+  }
+  // a ferramenta veio de um desses pincéis: um pincel comum volta para a caneta (não vira a ponta da borracha)
+  if (((t.tool === "eraser" && t.eraserMode === "brush") || t.tool === "blur") && brushUse(getBrush(activeBrushId(t)))) {
+    t.setTool("pen");
+    t.setBrush(id);
+    return;
+  }
   if (t.tool === "eraser") {
     t.set({ eraserBrush: getBrush(id).id, eraserMode: "brush" });
     return;

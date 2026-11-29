@@ -21,6 +21,36 @@ function fillShape(g: CanvasRenderingContext2D, shape: TipShape, c: number, r: n
     }
     return;
   }
+  if (shape === "rake") {
+    // 0.32: seis dentes bem separados ao longo de x (com o traço girando, viram seis linhas paralelas)
+    for (let i = 0; i < 6; i++) {
+      const x = c - r * 0.85 + (i / 5) * r * 1.7;
+      g.beginPath(); g.ellipse(x, c + (rnd() - 0.5) * r * 0.12, r * 0.1, r * 0.16, 0, 0, Math.PI * 2); g.fill();
+    }
+    return;
+  }
+  if (shape === "hair") {
+    // 0.32: fios finos, espaçados de forma irregular e de força variada (cabelo, pincel seco)
+    for (let i = 0; i < 12; i++) {
+      const x = c - r * 0.9 + (i / 11) * r * 1.8 + (rnd() - 0.5) * r * 0.08;
+      g.globalAlpha = 0.45 + rnd() * 0.55;
+      g.beginPath(); g.ellipse(x, c + (rnd() - 0.5) * r * 0.3, r * (0.025 + rnd() * 0.03), r * (0.07 + rnd() * 0.1), 0, 0, Math.PI * 2); g.fill();
+    }
+    g.globalAlpha = 1;
+    return;
+  }
+  if (shape === "dry") {
+    // 0.32: cerdas grossas e finas lado a lado, com falhas entre elas (pincel seco: cobre ~70% e deixa riscos)
+    let x = c - r * 0.95;
+    while (x < c + r * 0.95) {
+      const w = r * (0.04 + rnd() * 0.09);
+      g.globalAlpha = 0.6 + rnd() * 0.4;
+      g.beginPath(); g.ellipse(x + w, c + (rnd() - 0.5) * r * 0.2, w, r * (0.22 + rnd() * 0.14), 0, 0, Math.PI * 2); g.fill();
+      x += w * 2 + r * (0.01 + rnd() * 0.07);
+    }
+    g.globalAlpha = 1;
+    return;
+  }
   if (shape === "splatter") {
     for (let i = 0; i < 26; i++) {
       const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * r * 0.85, rr = r * (0.04 + rnd() * rnd() * 0.22);
@@ -102,7 +132,7 @@ export function tipCanvas(shape: TipShape | undefined, hardness: number, wet = 0
   return c;
 }
 
-const MULTI = new Set<TipShape>(["bristles", "splatter", "chalk"]);
+const MULTI = new Set<TipShape>(["bristles", "splatter", "chalk", "rake", "hair", "dry"]);
 
 /** Bordas molhadas: o miolo perde tinta e a borda fica (a tinta "corre" para a borda, como aquarela). */
 function wetEdges(c: HTMLCanvasElement, wet: number) {

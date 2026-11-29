@@ -283,11 +283,13 @@ export interface DualTip {
   hardness: number;
 }
 export const DEFAULT_DUAL: DualTip = { shape: "chalk", size: 0.5, spacing: 0.25, scatter: 1.2, count: 2, hardness: 0.7 };
-export type TipShape = "round" | "square" | "triangle" | "star" | "diamond" | "line" | "bristles" | "chalk" | "splatter" | "leaf";
+export type TipShape = "round" | "square" | "triangle" | "star" | "diamond" | "line" | "bristles" | "chalk" | "splatter" | "leaf" | "rake" | "hair" | "dry";
 export const TIP_SHAPES: { id: TipShape; label: string }[] = [
   { id: "round", label: "Redonda" }, { id: "square", label: "Quadrada" }, { id: "triangle", label: "Triângulo" },
   { id: "star", label: "Estrela" }, { id: "diamond", label: "Losango" }, { id: "line", label: "Linha" },
   { id: "bristles", label: "Cerdas" }, { id: "chalk", label: "Giz" }, { id: "splatter", label: "Respingo" }, { id: "leaf", label: "Folha" },
+  // 0.32: linhas paralelas bem separadas (rastelo), fios finos (cabelo) e cerdas falhadas de larguras variadas (pincel seco)
+  { id: "rake", label: "Rastelo" }, { id: "hair", label: "Fios" }, { id: "dry", label: "Seco" },
 ];
 export const DEFAULT_TIP: DabTip = { spacing: 0.08, hardness: 0.88, flow: 1, roundness: 1, angle: 0, follow: false, jitter: 0 };
 

@@ -154,6 +154,10 @@ HM Ideas é um app próprio de quadro branco + caderno de anotações com caneta
   Propriedades da ferramenta, Navegador com zoom/giro, Propriedades da camada), biblioteca de pincéis com pastas, escala da interface,
   Notas com faixa única, telas estreitas (áreas recolhem em ícones, menus rolam) e 7 blocos novos
 - [ ] 0.31: arrastar pincel entre pastas no toque (hoje é arrastar do HTML5, só mouse/caneta); pasta dentro de pasta; escala da interface por área
+- [x] 0.32 (Pack de pincéis): 36 pincéis de pintura em 5 pastas (Básicos, Tradicional, Mistura, Materiais, Acabamento), pontas novas
+  (rastelo, fios, seco) e pincéis que trocam de ferramenta (borrachas, esfumar, misturador)
+- [ ] 0.32: pincel duplo não recorta quando o traço é borracha (máscara + modo apagar no Pixi); modos de mesclagem do pincel valem só
+  dentro da camada (em área vazia pintam como normal)
 - [ ] M3: **Reconhecimento de formas, escrita→texto, busca em manuscrito**, templates, adesivos, áudio
 
 ## Brushes (pincéis)
@@ -809,3 +813,18 @@ O dono NÃO baixa zip a cada mudança. Ele aplica **patches** com `npm run patch
 - Blocos novos (`core/blocks/defs/extra.ts`): `counter` (+/−, meta com ícones ou barra), `countdown` (dias até a data; aceita AAAA-MM-DD e
   DD/MM/AAAA), `mood` (toque cicla 5 rostos), `budget` (valores em real, saldo automático), `poll` (votar/zerar), `palette` (hex + nome) e
   `storyboard` (quadros numerados com legenda, 1–6 × 1–6, formatos 16:9 a 9:16). Categoria nova "Arte" na biblioteca.
+
+### Pack de pincéis (0.32)
+- `core/brushPack.ts` (puro): `SPECS` → `PACK_BRUSHES` (ids `pack-*`, `group` = nome da pasta, `tags` com os nomes em inglês para a busca,
+  `render: "dab"` menos o Traço fino, `thinning: 0` e tamanho/opacidade por `dynamics` com sensor pressão; mouse e dedo contam como pressão
+  total). `initBrushPack()` registra como nativos em `main.tsx`, logo depois dos pincéis do Clip Studio. `isPackBrush` tira os 36 da barra
+  de ferramentas (eles ficam na biblioteca, no seletor de pincel e na paleta de comandos).
+- Pastas: `PACK_SEED` entra no `SEED` de `core/brushLibrary.ts`. `reconcile` cria a pasta-semente que falta (biblioteca salva antes da 0.32)
+  no fim da lista, com nome e ícone; se o usuário já tem uma pasta com o mesmo nome, usa ela; pasta do pack apagada não volta. Ícones novos
+  `round`, `palette`, `blend`, `leaf`, `sparkle` (SVG em `BrushLibraryUI.tsx`). As abas de pastas agora têm a largura do nome e quebram linha.
+- `Brush.use` ("eraser" | "blur" | "smudge", validado por `brushUse`): `pickBrush` troca para a borracha (modo Pincel) ou para
+  Desfocar/Esfumar no modo certo. Se a ferramenta veio de um pincel desses, escolher um pincel comum volta para a caneta; com a borracha
+  escolhida na barra, qualquer pincel continua virando a ponta dela. Os seletores da barra de opções da borracha e do desfocar gravam direto.
+- Pontas novas em `TipShape` (`render/tipShapes.ts`): `rake` (6 dentes separados), `hair` (12 fios finos) e `dry` (cerdas de larguras
+  variadas com falhas). Use com `follow: true, angle: 90` para as cerdas ficarem atravessadas no traço.
+- A lista da Subferramenta rola até o pincel ativo (`BrushRows`). Painting: Subferramenta mais alta (pesos 1.7 / 1.0 / 0.6 / 0.95).

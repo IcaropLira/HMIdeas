@@ -41,7 +41,10 @@ export function isBrushPreset(value: unknown): value is Brush {
     (value.pressureOpacity === undefined || isUnit(value.pressureOpacity)) &&
     // 0.20: textura de papel e grupo (pincéis do Clip Studio)
     (value.texture === undefined || (isRecord(value.texture) && typeof value.texture.id === "string")) &&
-    (value.group === undefined || (typeof value.group === "string" && value.group.length <= 40));
+    (value.group === undefined || (typeof value.group === "string" && value.group.length <= 40)) &&
+    // 0.32: busca e ferramenta própria (borracha, desfocar, esfumar)
+    (value.tags === undefined || (typeof value.tags === "string" && value.tags.length <= 200)) &&
+    (value.use === undefined || value.use === "eraser" || value.use === "blur" || value.use === "smudge");
 }
 
 /** Aceita um preset único ou um pacote JSON exportado pelo HMIdeas. */

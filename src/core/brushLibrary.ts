@@ -3,10 +3,11 @@
 // Preferência do app (localStorage), nunca parte do documento. As funções de edição são puras e devolvem uma biblioteca
 // nova; `reconcile` encaixa os pincéis que ainda não têm pasta (nativos novos, importados) e tira os que sumiram.
 import { create } from "zustand";
+import { PACK_SEED } from "./brushPack";
 
-export type FolderIcon = "pen" | "pencil" | "brush" | "air" | "ink" | "texture" | "marker" | "star" | "folder" | "import";
+export type FolderIcon = "pen" | "pencil" | "brush" | "air" | "ink" | "texture" | "marker" | "star" | "folder" | "import" | "round" | "palette" | "blend" | "leaf" | "sparkle";
 
-export const FOLDER_ICONS: FolderIcon[] = ["folder", "pen", "pencil", "brush", "ink", "marker", "air", "texture", "star", "import"];
+export const FOLDER_ICONS: FolderIcon[] = ["folder", "pen", "pencil", "brush", "ink", "marker", "air", "texture", "round", "palette", "blend", "leaf", "sparkle", "star", "import"];
 
 export interface BrushFolder {
   id: string;
@@ -36,6 +37,8 @@ const SEED: { id: string; name: string; icon: FolderIcon; brushes: string[] }[] 
   { id: "pinceis", name: "Pincéis", icon: "brush", brushes: ["brushpen", "paint", "csp-redondissimo", "csp-fofao", "csp-d-borrah"] },
   { id: "texturas", name: "Texturas", icon: "texture", brushes: ["csp-quadrado-v2", "csp-chalky-square-classico", "csp-pingos", "csp-pontinhos"] },
   { id: "aerografo", name: "Aerógrafo", icon: "air", brushes: ["airbrush"] },
+  // 0.32: pack de pincéis de pintura (core/brushPack.ts)
+  ...PACK_SEED.map((f) => ({ ...f, brushes: [...f.brushes] })),
 ];
 
 const IMPORTED = "Importados";
@@ -71,6 +74,12 @@ export function reconcile(lib: BrushLibrary, brushes: BrushRef[]): BrushLibrary 
     const seed = SEED.find((s) => s.brushes.includes(b.id));
     const groupName = b.group === "Importados (.sut)" || b.group === "Clip Studio (importados)" ? IMPORTED : b.group === "Painting" ? undefined : b.group;
     let target = seed ? folders.find((f) => f.id === seed.id) : undefined;
+    // pasta-semente que a biblioteca salva ainda não tem (pincéis novos de uma versão nova): cria no fim
+    if (seed && !target && !folders.some((f) => f.name.toLowerCase() === seed.name.toLowerCase())) {
+      const nf: BrushFolder = { id: uniqueId({ ...lib, folders }, seed.id), name: seed.name, icon: seed.icon, brushes: [], open: true };
+      folders = [...folders, nf];
+      target = nf;
+    }
     if (!target && groupName) target = folders.find((f) => f.name.toLowerCase() === groupName.toLowerCase());
     if (!target && groupName) {
       const nf: BrushFolder = { id: uniqueId({ ...lib, folders }, groupName), name: groupName.slice(0, 32), icon: groupName === IMPORTED ? "import" : "folder", brushes: [], open: true };

@@ -23,10 +23,15 @@ export const FOLDER_ICON: Record<FolderIcon, ReactNode> = {
   texture: <><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M8 8h.01M12 8h.01M16 8h.01M10 12h.01M14 12h.01M8 16h.01M12 16h.01M16 16h.01" strokeWidth="2.4" /></>,
   star: <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" />,
   import: <><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5" /><path d="M4 16v2.5A1.5 1.5 0 005.5 20h13a1.5 1.5 0 001.5-1.5V16" /></>,
+  round: <><circle cx="12" cy="12" r="7.5" /><circle cx="12" cy="12" r="3" fill="currentColor" /></>,
+  palette: <><path d="M12 3.5a8.5 8.5 0 100 17c1.2 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.8-1.7 1.7-1.7h2a4.5 4.5 0 004.5-4.5C21 6.8 17 3.5 12 3.5z" /><circle cx="7.5" cy="11.5" r=".9" /><circle cx="10" cy="7.5" r=".9" /><circle cx="14.5" cy="7.5" r=".9" /></>,
+  blend: <><circle cx="9" cy="12" r="5.5" /><circle cx="15" cy="12" r="5.5" /></>,
+  leaf: <><path d="M5 19c0-8 5-14 15-14 0 10-6 15-14 15" /><path d="M5 19l8-8" /></>,
+  sparkle: <><path d="M11 3.5l1.7 4.8 4.8 1.7-4.8 1.7L11 16.5l-1.7-4.8L4.5 10l4.8-1.7z" /><path d="M18 15l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z" /></>,
 };
 
 const FOLDER_ICON_LABEL: Record<FolderIcon, string> = {
-  folder: "Pasta", pen: "Caneta", pencil: "Lápis", brush: "Pincel", ink: "Tinta", marker: "Marcador", air: "Aerógrafo", texture: "Textura", star: "Favoritos", import: "Importados",
+  folder: "Pasta", pen: "Caneta", pencil: "Lápis", brush: "Pincel", ink: "Tinta", marker: "Marcador", air: "Aerógrafo", texture: "Textura", star: "Favoritos", import: "Importados", round: "Redondo", palette: "Paleta", blend: "Mistura", leaf: "Folha", sparkle: "Brilho",
 };
 
 /** Cor da prévia: tinta escura sobre o painel escuro some; nesse caso a prévia sai clara (como nos programas de pintura). */
@@ -186,6 +191,18 @@ export function BrushRows({ folder, wide = true }: { folder: BrushFolder; wide?:
   const cfg = activeEngineCfg();
   const cur = t.tool !== "eraser" || t.eraserMode === "brush" ? activeBrushId(t) : null;
   const color = previewInk(t.tool === "pen" ? t.color : "#8A8F98");
+  const listRef = useRef<HTMLDivElement>(null);
+  // 0.32: o pincel ativo fica à vista na lista (pastas longas, pincel escolhido por atalho ou em outro painel)
+  useEffect(() => {
+    const el = listRef.current?.querySelector<HTMLElement>(".st-brush.on");
+    let sc = el?.parentElement ?? null;
+    while (sc && !/(auto|scroll)/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
+    if (!el || !sc) return;
+    const a = el.getBoundingClientRect(), b = sc.getBoundingClientRect();
+    const bottom = b.bottom - 30; // a barra de botões fica grudada embaixo da lista
+    if (a.top < b.top) sc.scrollTop -= b.top - a.top + 4;
+    else if (a.bottom > bottom) sc.scrollTop += a.bottom - bottom + 4;
+  }, [cur, folder.id]);
 
   const brushMenu = (e: React.MouseEvent, b: Brush) => menu.open(e, [
     { label: "Duplicar", run: () => pickBrush(duplicateIntoFolder(b).id) },
@@ -204,7 +221,7 @@ export function BrushRows({ folder, wide = true }: { folder: BrushFolder; wide?:
     );
   }
   return (
-    <div className={wide ? "st-list" : "st-list grid"} role="radiogroup" aria-label={`Pincéis: ${folder.name}`}>
+    <div ref={listRef} className={wide ? "st-list" : "st-list grid"} role="radiogroup" aria-label={`Pincéis: ${folder.name}`}>
       {folder.brushes.map((id, i) => {
         const b = getBrush(id);
         if (b.id !== id) return null;

@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { CURVE_PRESETS, cleanDynamics, evalCurve, legacySizeParam, pointDynamics, sensorSeries } from "./dynamics";
 import { brushDyn, getBrush } from "./brushes";
 import { cleanTip, engineDef } from "./engine";
-import { buildStrokeDabs, cleanPoints } from "./strokeMesh";
+import { buildDualDabs, buildStrokeDabs, cleanPoints } from "./strokeMesh";
+import { isBrushPreset } from "./brushPresets";
 import { InkPoint } from "./model";
 
 const line = (n: number, p: (i: number) => number, extra: Partial<InkPoint> = {}): InkPoint[] =>
@@ -64,5 +65,24 @@ describe("dinâmicas do pincel (0.30)", () => {
   it("converte o afinar antigo em parâmetro de tamanho", () => {
     expect(legacySizeParam(0, 0.3, 1)).toBeUndefined();
     expect(legacySizeParam(0.6, 0.35, 2)).toMatchObject({ sensor: "pressure", curve: { preset: "firm" } });
+  });
+
+  it("nível 2: segunda cor pela pressão, pincel duplo, cor do papel e modos de mistura", () => {
+    const b = getBrush("pen");
+    const base = brushDyn({ ...b, render: "dab" }, engineDef("krita").cfg);
+    const st = (dyn: object, tip: object = {}) => ({ color: "#000000", width: 10, sens: 1, taper: 0, brush: "pen", opacity: 1, dyn: { ...base, thinning: 0, rampIn: 0, smoothing: 0, tip: { ...base.tip!, ...tip }, ...dyn } });
+    const pts = line(60, (i) => (i < 30 ? 0.05 : 1));
+    const mixed = buildStrokeDabs(pts, st({ dynamics: { mix: { on: true, sensor: "pressure", curve: { preset: "linear" }, min: 0, amount: 1 } } }, { color2: "#ff0000" }));
+    expect(mixed[2].col! >> 16).toBeLessThan(40); // pressão baixa: quase preto
+    expect(mixed[mixed.length - 2].col! >> 16).toBeGreaterThan(220); // pressão alta: vermelho
+    expect(buildDualDabs(pts, st({}))).toBeNull();
+    const dual = buildDualDabs(pts, st({}, { dual: { size: 0.5, spacing: 0.3, scatter: 1, count: 2, hardness: 1 } }));
+    expect(dual!.length).toBeGreaterThan(20);
+    // cor do papel: ponto com cor lida puxa a tinta
+    const paper = line(30, () => 0.5).map((p, i) => (i === 0 ? { ...p, c: 0x00ff00 } : p));
+    const picked = buildStrokeDabs(paper, st({}, { mixCanvas: { amount: 1, persist: 0.9 } }));
+    expect((picked[0].col! >> 8) & 255).toBe(255);
+    expect(isBrushPreset({ ...b, blend: "overlay" })).toBe(true);
+    expect(isBrushPreset({ ...b, blend: "bogus" })).toBe(false);
   });
 });

@@ -115,6 +115,18 @@ export function CanvasView() {
     let smP = 0.5; // pressão levemente suavizada
     let tilt: { tx: number; ty: number } | null = null; // inclinação atual da caneta (só se o pincel usa o sensor)
     let wantTilt = false;
+    // pincel que mistura com o papel (0.30): lê a cor embaixo de cada ponto novo; `pickSeq` descarta leituras de traços já gravados
+    let wantPick = false;
+    let pickSeq = 0;
+    let pickLast = { x: 0, y: 0 };
+    const pickFor = (pt: InkPoint, sx: number, sy: number, dx = 0, dy = 0, r = 0) => {
+      if (!wantPick) return;
+      const seq = pickSeq;
+      // lê um pouco À FRENTE do traço (onde a tinta dele ainda não chegou)
+      const l = Math.hypot(dx, dy);
+      const ax = l > 0.01 ? sx + (dx / l) * (r + 2) : sx, ay = l > 0.01 ? sy + (dy / l) * (r + 2) : sy;
+      renderer.samplePaper(ax, ay, (c) => { if (seq === pickSeq) pt.c = c; });
+    };
     let raw: Smoothed = { x: 0, y: 0, p: 0.5, t: 0 }; // última amostra real (tela)
     let style = {
       color: "#000", width: 2, sens: 1, smoothing: 0, taper: 0, brush: "pen", opacity: 1,
@@ -218,6 +230,8 @@ export function CanvasView() {
       const level = own ? own.level + (style.smoothing / 0.9) * 0.3 : (style.smoothing / 0.9) * 0.8 + b.streamline * 0.4 + engineCfg.stabBoost;
       stab = makeStabilizer(own?.mode ?? engineCfg.stabilizer, own ? Math.min(1, level) : level);
       wantTilt = Object.values(b.dynamics ?? {}).some((d) => typeof d === "object" && d && (d.sensor === "tilt" || d.sensor === "tiltDir"));
+      wantPick = !eraserInk && !effectInk && (b.tip?.mixCanvas?.amount ?? 0) > 0;
+      pickSeq++;
       tilt = s.pointerType === "pen" ? { tx: s.tiltX, ty: s.tiltY } : null;
       stab.push({ x: s.x, y: s.y, p: s.pressure, t: s.time });
       smP = s.pressure;
@@ -641,6 +655,8 @@ export function CanvasView() {
                 if (g.constrained || g.copies.length) guide = eraserInk || effectInk ? { ...g, copies: [] } : g;
               }
               points = [guided(p0)];
+              pickFor(points[0], s.x, s.y);
+              pickLast = { x: s.x, y: s.y };
               const lid = activeLayerId(pg0);
               renderer.beginLive(inkStyle(), lid, !!pg0.layers.find((l) => l.id === lid)?.alphaLock);
               if (guide?.copies.length) renderer.setLiveCopies(guide.copies);
@@ -788,6 +804,11 @@ export function CanvasView() {
                 if (accept(pt)) {
                   points.push(pt);
                   added = true;
+                  if (wantPick) {
+                    const r = (style.width * getBrush(style.brush).size * useView.getState().camera.zoom) / 2;
+                    pickFor(pt, s.x, s.y, s.x - pickLast.x, s.y - pickLast.y, r);
+                    pickLast = { x: s.x, y: s.y };
+                  }
                 }
               }
             }
@@ -939,7 +960,7 @@ export function CanvasView() {
               const targets = scribbleTargets(points, interactiveElements(selectActivePage(useDoc.getState())), Math.max(style.width, 6 / cam.zoom));
               if (targets.length) {
                 useDoc.getState().removeElements(targets);
-                renderer.endLive();
+                pickSeq++; renderer.endLive();
                 points = [];
                 useUI.getState().showToast(targets.length === 1 ? "Rabisco apagou 1 item (Ctrl+Z desfaz)." : `Rabisco apagou ${targets.length} itens (Ctrl+Z desfaz).`);
                 return;
@@ -967,7 +988,7 @@ export function CanvasView() {
               else useDoc.getState().addElement(make(points));
             }
             // Primeiro grava no documento (o sync desenha o traço final), depois limpa o ao vivo.
-            renderer.endLive();
+            pickSeq++; renderer.endLive();
             points = [];
             eraserInk = false;
             effectInk = false;
@@ -1001,7 +1022,7 @@ export function CanvasView() {
             } else {
               clearHold(); holdAt = null;
               guide = null;
-              renderer.endLive();
+              pickSeq++; renderer.endLive();
               points = [];
               eraserInk = false;
             effectInk = false;

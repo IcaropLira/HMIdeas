@@ -1,6 +1,7 @@
 // Renderização com PixiJS (WebGL). Só DESENHA o modelo; nunca altera o documento.
 // Camadas (de baixo para cima): papel (tela) → mundo [elementos + ao vivo] → seleção (tela) → cursor (tela).
 import type { TipOutline } from "./tipCursor";
+import { Snapshot, sceneChanged, setActiveRenderer } from "./sceneRegistry";
 import { AlphaFilter, Application, Container, Graphics, Matrix, Rectangle, Text, Sprite, Texture, TilingSprite } from "pixi.js";
 import { onTextureReady } from "./assetTextures";
 import { CLIP_BLEND, needsBackBuffer, pixiBlend } from "./blendModes";
@@ -15,7 +16,7 @@ import { linearPath, pathMidpoint } from "../core/linear";
 import { decimateForPreview } from "../core/ink";
 import { MARGIN_COLOR, PaperLayer, autoLineColor, drawPaperPattern, layerAlpha } from "../core/paper";
 import { paintFrame, paintNode } from "./mindDraw";
-import { InkNode, InkStyle, drawStrokeElement } from "./strokeDraw";
+import { InkNode, InkStyle, drawStrokeElement, setInkRenderer, setInkZoom } from "./strokeDraw";
 import { clampPage, clampScroll, fitContain, parseYouTube, scrollLayout, visiblePages, youtubeThumb } from "../core/embed";
 import { useEmbedView } from "../core/embedView";
 import { clearImageTextures, loadImageTexture, peekImageTexture } from "./imageTexture";
@@ -46,15 +47,6 @@ const drawEl = (g: Graphics, el: HirakuElement) => {
   if (isLinear(el)) drawLinearElement(g, el);
   else if (isShape(el)) drawShapeElement(g, el);
 };
-
-/** Renderer ativo (miniaturas fiéis do navegador e das camadas: ver `snapshot`). */
-let current: Renderer | null = null;
-export const activeRenderer = () => current;
-const snapListeners = new Set<() => void>();
-/** Avisa quando o quadro mudou (as miniaturas refazem a foto). */
-export function onSceneChange(fn: () => void): () => void { snapListeners.add(fn); return () => snapListeners.delete(fn); }
-
-export interface Snapshot { url: string; x: number; y: number; w: number; h: number }
 
 export class Renderer {
   /** Desenho sob demanda (0.19.2): só renderiza quando algo mudou (+ uma garantia a cada 250 ms). */
@@ -180,10 +172,15 @@ export class Renderer {
         for (let i = 0; i < this.copyFns.length; i++) (this.liveCopies.children[i] as InkNode).setStroke(pts.map(this.copyFns[i]), this.liveStyle);
         this.dirty = true;
       }
+      // leitura da cor do papel (pincel que mistura): precisa de um quadro desenhado NESTE tique
+      const picking = this.picks.length > 0;
+      if (picking) this.dirty = true;
       this.frame();
+      if (picking) this.flushPicks();
     });
     this.ready = true;
-    current = this;
+    setActiveRenderer(this);
+    setInkRenderer(this.app.renderer as never);
   }
 
   // ---------------- câmera e papel ----------------
@@ -193,6 +190,7 @@ export class Renderer {
     this.cam = cam;
     this.world.position.set(cam.x, cam.y);
     this.world.scale.set(cam.zoom);
+    setInkZoom(cam.zoom);
     this.sheetLayer.position.set(cam.x, cam.y);
     this.sheetLayer.scale.set(cam.zoom);
     this.drawPaper();
@@ -417,7 +415,7 @@ export class Renderer {
     // borracha de pincel (0.20): a camada que tem traços-borracha é desenhada à parte, senão o "apagar" furaria o papel
     for (const b of boxes.values()) this.isolate(b.root, eraseIn.has(b) || (this.eraseLiveBox === b));
     if (anyLock) this.needBackBuffer();
-    for (const f of snapListeners) f();
+    sceneChanged();
     for (const [id, n] of this.nodes) {
       if (!alive.has(id)) {
         n.g.destroy({ children: true });
@@ -1317,6 +1315,28 @@ export class Renderer {
     this.overlay.clear();
   }
 
+  private picks: { x: number; y: number; cb: (c: number) => void }[] = [];
+  /** Cor do que está pintado no ponto (px de TELA), entregue depois do próximo quadro (0xRRGGBB, média 3×3). */
+  samplePaper(sx: number, sy: number, cb: (c: number) => void) {
+    if (this.picks.length < 64) this.picks.push({ x: sx, y: sy, cb });
+  }
+  private flushPicks() {
+    const list = this.picks.splice(0);
+    const gl = (this.app.renderer as unknown as { gl?: WebGL2RenderingContext }).gl;
+    // só lê a tela de verdade (se outro alvo ficou preso, desiste em vez de atrapalhar o estado do Pixi)
+    if (!gl || gl.getParameter(gl.FRAMEBUFFER_BINDING) !== null) return;
+    const res = this.app.renderer.resolution, H = gl.drawingBufferHeight, W = gl.drawingBufferWidth;
+    const buf = new Uint8Array(36);
+    for (const p of list) {
+      const x = Math.round(p.x * res) - 1, y = H - Math.round(p.y * res) - 2;
+      if (x < 0 || y < 0 || x + 3 > W || y + 3 > H) continue;
+      gl.readPixels(x, y, 3, 3, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+      let r = 0, g = 0, b = 0;
+      for (let i = 0; i < 36; i += 4) { r += buf[i]; g += buf[i + 1]; b += buf[i + 2]; }
+      p.cb((Math.round(r / 9) << 16) | (Math.round(g / 9) << 8) | Math.round(b / 9));
+    }
+  }
+
   /**
    * Foto do que está desenhado (página inteira ou uma camada), na região `b` do mundo, até `max` px no lado maior.
    * É o MESMO desenho da tela (carimbos, texturas, desfoque…), ao contrário das miniaturas em SVG (linha central).
@@ -1349,7 +1369,8 @@ export class Renderer {
 
   destroy() {
     if (!this.ready) return;
-    if (current === this) current = null;
+    setActiveRenderer(null, this);
+    setInkRenderer(null);
     this.ready = false;
     clearTimeout(this.resTimer);
     this.app.destroy(false, { children: true });

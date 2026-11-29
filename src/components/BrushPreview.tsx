@@ -69,7 +69,7 @@ function DabPreview({ st, brush }: { st: InkStyle; brush: Brush }) {
     const g = c.getContext("2d")!;
     g.setTransform(k, 0, 0, k, 0, 0);
     const t = { ...DEFAULT_TIP, ...st.dyn?.tip };
-    drawStrokeCanvas(g, SAMPLE, st, { tip: res.tip ?? tipCanvas(t.shape, t.hardness), texture: res.texture });
+    drawStrokeCanvas(g, SAMPLE, st, { tip: res.tip ?? tipCanvas(t.shape, t.hardness, t.wet ?? 0), texture: res.texture, dual: t.dual ? tipCanvas(t.dual.shape, t.dual.hardness) : null });
   }, [st, res]);
   return <canvas ref={ref} className="bprev" aria-hidden="true" />;
 }

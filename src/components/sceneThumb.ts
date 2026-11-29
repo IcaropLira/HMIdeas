@@ -1,7 +1,7 @@
 // Miniatura fiel (0.30): foto do quadro tirada pelo renderer (carimbos, texturas, desfoque), refeita pouco depois de
 // cada mudança. Enquanto não há foto (ou sem WebGL), quem usa mostra a miniatura em SVG.
 import { useEffect, useState } from "react";
-import { Snapshot, activeRenderer, onSceneChange } from "../render/Renderer";
+import { Snapshot, activeRenderer, onSceneChange } from "../render/sceneRegistry";
 
 /** `fixed`: a foto fica só na caixa dada (folha de caderno); senão cresce até cobrir toda a tinta. */
 export function useSceneThumb(b: { x: number; y: number; w: number; h: number } | null, max: number, layerId?: string, fixed = false): Snapshot | null {

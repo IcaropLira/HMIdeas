@@ -10,8 +10,9 @@
 // o custo é linear no número de pontos e o mesmo cálculo serve ao traço ao vivo, ao gravado e à pré-visualização.
 import { InkPoint, StrokeDyn } from "./model";
 import { DEFAULT_BRUSH_ID, brushDyn, getBrush } from "./brushes";
-import { DEFAULT_TIP, Dab, DabMod, cleanTip, dabsAlong, pressureCurve, rampFactors } from "./engine";
-import { BrushDynamics, paramFactor, paramRotation, pointDynamics } from "./dynamics";
+import { DEFAULT_TIP, Dab, DabMod, DabTip, cleanTip, dabsAlong, pressureCurve, rampFactors } from "./engine";
+import { BrushDynamics, paramAmount, paramFactor, paramRotation, pointDynamics } from "./dynamics";
+import { hexToRgb, hsvToRgb, rgbToHsv } from "./color";
 
 export interface InkStyle {
   color: string;
@@ -50,7 +51,7 @@ export function dynOf(st: Pick<InkStyle, "brush" | "dyn">): StrokeDyn {
   return st.dyn ?? brushDyn(getBrush(st.brush ?? DEFAULT_BRUSH_ID));
 }
 
-interface Sample { x: number; y: number; r: number; a?: number; rot?: number; ro?: number; sc?: number }
+interface Sample { x: number; y: number; r: number; a?: number; rot?: number; ro?: number; sc?: number; mx?: number; hs?: number; pick?: number }
 
 /** Semente estável do traço (vem do primeiro ponto): o mesmo traço sempre sai igual. */
 const seedOf = (pts: InkPoint[]) => Math.floor(Math.abs(pts[0].x * 73.1 + pts[0].y * 19.7)) + 1;
@@ -62,6 +63,7 @@ export function cleanPoints(points: InkPoint[]): InkPoint[] {
     if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
     const q: InkPoint = { x: p.x, y: p.y, p: Number.isFinite(p.p) ? clamp(p.p, 0, 1) : 0.5 };
     if (Number.isFinite(p.tx) && Number.isFinite(p.ty)) { q.tx = clamp(p.tx!, -90, 90); q.ty = clamp(p.ty!, -90, 90); }
+    if (Number.isInteger(p.c) && p.c! >= 0 && p.c! <= 0xffffff) q.c = p.c;
     const prev = out[out.length - 1];
     if (!prev || Math.hypot(q.x - prev.x, q.y - prev.y) > 1e-3) out.push(q);
   }
@@ -140,7 +142,7 @@ function relax(pts: InkPoint[], amount: number): InkPoint[] {
 }
 
 /** Centro + raio de cada ponto → curva suave que PASSA pelos pontos (Hermite com tangentes limitadas). */
-interface Extra { rot?: number[]; ro?: number[]; sc?: number[] }
+interface Extra { rot?: number[]; ro?: number[]; sc?: number[]; mx?: number[]; hs?: number[]; pick?: (number | undefined)[] }
 const angLerp = (a: number, b: number, t: number) => {
   let d = (b - a) % (2 * Math.PI);
   if (d > Math.PI) d -= 2 * Math.PI; else if (d < -Math.PI) d += 2 * Math.PI;
@@ -152,6 +154,9 @@ function withExtra(s: Sample, ex: Extra | undefined, i: number, j = i, t = 0): S
   if (ex.rot) s.rot = angLerp(ex.rot[i], ex.rot[j], t);
   if (ex.ro) s.ro = lerp(ex.ro[i], ex.ro[j], t);
   if (ex.sc) s.sc = lerp(ex.sc[i], ex.sc[j], t);
+  if (ex.mx) s.mx = lerp(ex.mx[i], ex.mx[j], t);
+  if (ex.hs) s.hs = lerp(ex.hs[i], ex.hs[j], t);
+  if (ex.pick) s.pick = t < 0.5 ? ex.pick[i] : ex.pick[j] ?? ex.pick[i];
   return s;
 }
 
@@ -228,7 +233,9 @@ function inkSamples(clean: InkPoint[], st: InkStyle, dyn: StrokeDyn, w0: number)
   const po = clamp(dyn.pressureOpacity ?? 0, 0, 1), flow = dyn.tip ? clamp(dyn.tip.flow, 0.01, 1) : 1;
   const mouse = !pts.some((p) => Math.abs(p.p - 0.5) > 1e-6);
   const alphas = pts.map((p, i) => flow * (po > 0 && !mouse ? 1 - po * (1 - pressureCurve(p.p, dyn.curve)) : 1) * (pd?.alpha ? pd.alpha[i] : 1));
-  const raw = curveSamples(pts, radii, alphas, pd ? { rot: pd.rot, ro: pd.ro, sc: pd.sc } : undefined);
+  const pick = dyn.tip?.mixCanvas ? pickSeries(pts, dyn.tip.mixCanvas.persist) : undefined;
+  const ex = pd || pick ? { rot: pd?.rot, ro: pd?.ro, sc: pd?.sc, mx: pd?.mx, hs: pd?.hs, pick } : undefined;
+  const raw = curveSamples(pts, radii, alphas, ex);
   const S: Sample[] = [raw[0]];
   for (let i = 1; i < raw.length; i++) {
     const a = S[S.length - 1];
@@ -408,9 +415,53 @@ export function buildStrokeDabs(points: InkPoint[], st: InkStyle): Dab[] {
     const f = widthFactors(clean, w0, st.sens, dyn)[0];
     const pd = dyn.dynamics ? pointDynamics(dyn.dynamics, clean, w0, seed) : null;
     const r = Math.max(0.05, (w0 * f * (pd?.size?.[0] ?? 1)) / 2);
-    return dabsAlong([{ x: clean[0].x, y: clean[0].y, r, a: tip.flow * (pd?.alpha?.[0] ?? 1), rot: pd?.rot?.[0], ro: pd?.ro?.[0] }], tip, seed, mod);
+    const one = dabsAlong([{ x: clean[0].x, y: clean[0].y, r, a: tip.flow * (pd?.alpha?.[0] ?? 1), rot: pd?.rot?.[0], ro: pd?.ro?.[0], mx: pd?.mx?.[0], hs: pd?.hs?.[0], pick: tip.mixCanvas ? clean[0].c : undefined }], tip, seed, mod);
+    colorDabs(one, st.color, tip);
+    return one;
   }
-  return dabsAlong(inkSamples(clean, st, dyn, w0).map((p) => ({ ...p, a: p.a ?? tip.flow })), tip, seed, mod);
+  const list = dabsAlong(inkSamples(clean, st, dyn, w0).map((p) => ({ ...p, a: p.a ?? tip.flow })), tip, seed, mod);
+  colorDabs(list, st.color, tip);
+  return list;
+}
+
+/**
+ * Cor do papel carregada pelo pincel (misturar com o que já está pintado): cada ponto com cor lida (`c`) puxa a tinta
+ * na direção dela; `persist` alto = a cor pega no começo dura mais (arrasta), baixo = troca logo.
+ */
+function pickSeries(pts: InkPoint[], persist: number): (number | undefined)[] | undefined {
+  if (!pts.some((p) => p.c !== undefined)) return undefined;
+  let k: [number, number, number] | null = null;
+  const keep = clamp(persist, 0, 0.99);
+  return pts.map((p) => {
+    if (p.c !== undefined) {
+      const c: [number, number, number] = [(p.c >> 16) & 255, (p.c >> 8) & 255, p.c & 255];
+      k = k ? [k[0] * keep + c[0] * (1 - keep), k[1] * keep + c[1] * (1 - keep), k[2] * keep + c[2] * (1 - keep)] : c;
+    }
+    return k ? (Math.round(k[0]) << 16) | (Math.round(k[1]) << 8) | Math.round(k[2]) : undefined;
+  });
+}
+
+/** Cor final de cada carimbo (0xRRGGBB) quando há variação: papel, segunda cor, matiz e variação aleatória. */
+export function colorDabs(list: Dab[], color: string, tip: DabTip) {
+  const any = list.some((d) => d.mx !== undefined || d.hs !== undefined || d.pick !== undefined || d.dh !== undefined);
+  if (!any) return;
+  const base = hexToRgb(color);
+  const c2 = tip.color2 ? hexToRgb(tip.color2) : { r: 255, g: 255, b: 255 };
+  const amt = tip.mixCanvas?.amount ?? 0;
+  for (const d of list) {
+    let { r, g, b } = base;
+    if (d.mx) { r += (c2.r - r) * d.mx; g += (c2.g - g) * d.mx; b += (c2.b - b) * d.mx; }
+    if (d.pick !== undefined && amt > 0) {
+      r += (((d.pick >> 16) & 255) - r) * amt; g += (((d.pick >> 8) & 255) - g) * amt; b += ((d.pick & 255) - b) * amt;
+    }
+    if (d.hs || d.dh !== undefined) {
+      const hsv = rgbToHsv({ r, g, b });
+      const h = (((hsv.h + (d.hs ?? 0) * 360 + (d.dh ?? 0) * 180) % 360) + 360) % 360;
+      const o = hsvToRgb({ h, s: clamp(hsv.s + (d.ds ?? 0), 0, 1), v: clamp(hsv.v + (d.dv ?? 0), 0, 1) });
+      r = o.r; g = o.g; b = o.b;
+    }
+    d.col = (clamp(Math.round(r), 0, 255) << 16) | (clamp(Math.round(g), 0, 255) << 8) | clamp(Math.round(b), 0, 255);
+  }
 }
 
 /** Parâmetros com sensor "aleatório": um sorteio novo a cada carimbo. */
@@ -425,8 +476,32 @@ function perDabMod(d: BrushDynamics | undefined, roundness: number): DabMod | un
       else if (p === "size") dab.r = Math.max(0.05, dab.r * paramFactor(pd, v));
       else if (p === "opacity" || p === "flow") dab.a *= paramFactor(pd, v);
       else if (p === "roundness") dab.ro = (dab.ro ?? roundness) * paramFactor(pd, v);
+      else if (p === "mix") dab.mx = paramAmount(pd, v);
+      else if (p === "hue") dab.hs = paramAmount(pd, v);
     }
   };
+}
+
+/**
+ * Pincel duplo: carimbos da SEGUNDA ponta pelo mesmo caminho (tamanho relativo, espaçamento, spray e giro próprios).
+ * Eles não pintam: recortam o traço principal (só fica tinta onde as duas pontas passam). null = sem pincel duplo.
+ */
+export function buildDualDabs(points: InkPoint[], st: InkStyle): Dab[] | null {
+  const dyn = dynOf(st);
+  const d = dyn.tip?.dual;
+  if (!d || dyn.render !== "dab") return null;
+  const clean = cleanPoints(points);
+  if (!clean.length) return [];
+  const w0 = Math.max(0.1, st.width);
+  const tip: DabTip = {
+    spacing: d.spacing, hardness: d.hardness, flow: 1, roundness: 1, angle: 0, follow: false, jitter: 0.3, rotRandom: 1,
+    scatter: d.scatter || undefined, count: d.count, ...(d.shape ? { shape: d.shape } : {}), ...(d.image ? { image: d.image } : {}),
+  };
+  const seed = seedOf(clean) + 7919;
+  const samples = clean.length === 1
+    ? [{ x: clean[0].x, y: clean[0].y, r: (w0 / 2) * d.size, a: 1 }]
+    : inkSamples(clean, st, dyn, w0).map((p) => ({ x: p.x, y: p.y, r: Math.max(0.05, p.r * d.size), a: 1 }));
+  return dabsAlong(samples, tip, seed);
 }
 
 /** Este traço usa carimbos? */

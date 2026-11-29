@@ -4,7 +4,7 @@
 // Um traço guarda o `brush` (id) E uma fotografia da dinâmica (`dyn`, ver StrokeDyn em model.ts), então
 // ajustar ou apagar um brush aqui não reescreve o que já foi desenhado. Arquivos antigos (sem `brush`/`dyn`)
 // abrem como "pen" e usam os valores atuais do brush registrado.
-import { StrokeDyn } from "./model";
+import { LayerBlend, StrokeDyn } from "./model";
 import { DEFAULT_TIP, DabTip, EngineCfg, STABILIZERS, Stabilizer, cleanTip } from "./engine";
 import { BrushDynamics, cleanDynamics } from "./dynamics";
 
@@ -30,7 +30,8 @@ export interface OutlineBrush {
   /** Opacidade própria do brush; é multiplicada pelo controle de opacidade do usuário. */
   opacity: number;
   /** "multiply" escurece o que está embaixo (marca-texto de verdade, não tampa o texto). */
-  blend: "normal" | "multiply";
+  /** 0.30: qualquer modo de mesclagem das camadas (antes só normal/multiplicar). */
+  blend: LayerBlend;
   /** Cor sugerida ao escolher o brush (marca-texto → amarelo). Sem isso, mantém a cor atual. */
   defaultColor?: string;
   /** Texto curto para a dica do painel. */

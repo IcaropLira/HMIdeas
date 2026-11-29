@@ -43,12 +43,12 @@ export interface ParamDyn {
   curve: CurveSpec;
   /** Fator com o sensor em 0 (0..1). Ex.: tamanho mínimo. */
   min: number;
-  /** Só rotação: giro máximo (0..1 = até 360°). */
+  /** Rotação: giro máximo (0..1 = até 360°). Mistura de cor: mistura máxima. Matiz: fração da volta. */
   amount?: number;
 }
 
-export type DynParam = "size" | "opacity" | "flow" | "rotation" | "roundness" | "scatter";
-export const DYN_PARAMS: DynParam[] = ["size", "opacity", "flow", "rotation", "roundness", "scatter"];
+export type DynParam = "size" | "opacity" | "flow" | "rotation" | "roundness" | "scatter" | "mix" | "hue";
+export const DYN_PARAMS: DynParam[] = ["size", "opacity", "flow", "rotation", "roundness", "scatter", "mix", "hue"];
 
 export interface BrushDynamics {
   size?: ParamDyn;
@@ -57,6 +57,10 @@ export interface BrushDynamics {
   rotation?: ParamDyn;
   roundness?: ParamDyn;
   scatter?: ParamDyn;
+  /** 0.30 (nível 2): mistura da cor principal com a segunda cor do pincel (`amount` = mistura máxima). */
+  mix?: ParamDyn;
+  /** 0.30 (nível 2): giro da matiz (`amount` = até 1 volta). */
+  hue?: ParamDyn;
   /** Comprimento (px do mundo) dos sensores distância e desvanecer. */
   fadeLen?: number;
 }
@@ -66,10 +70,10 @@ const num = (v: unknown, d: number, lo: number, hi: number) => (typeof v === "nu
 
 export const defaultParam = (p: DynParam): ParamDyn => ({
   on: true,
-  sensor: p === "rotation" ? "direction" : p === "scatter" ? "random" : "pressure",
+  sensor: p === "rotation" ? "direction" : p === "scatter" || p === "hue" ? "random" : "pressure",
   curve: { preset: "linear" },
   min: p === "size" ? 0.2 : p === "roundness" ? 0.3 : 0,
-  ...(p === "rotation" ? { amount: 1 } : {}),
+  ...(p === "rotation" || p === "mix" ? { amount: 1 } : p === "hue" ? { amount: 0.1 } : {}),
 });
 
 function cleanCurve(raw: unknown): CurveSpec {
@@ -103,7 +107,7 @@ function cleanParam(raw: unknown, p: DynParam): ParamDyn | undefined {
     curve: cleanCurve(r.curve),
     min: num(r.min, d.min, 0, 1),
   };
-  if (p === "rotation") out.amount = num(r.amount, 1, 0, 1);
+  if (p === "rotation" || p === "mix" || p === "hue") out.amount = num(r.amount, d.amount ?? 1, 0, 1);
   return out;
 }
 
@@ -164,6 +168,9 @@ export function evalCurve(c: CurveSpec, x: number): number {
 export const paramFactor = (pd: ParamDyn, v: number) => pd.min + (1 - pd.min) * evalCurve(pd.curve, v);
 /** Giro (radianos) do parâmetro de rotação. */
 export const paramRotation = (pd: ParamDyn, v: number) => evalCurve(pd.curve, v) * 2 * Math.PI * (pd.amount ?? 1);
+
+/** Valor 0..`amount` (mistura de cor, giro da matiz). */
+export const paramAmount = (pd: ParamDyn, v: number) => evalCurve(pd.curve, v) * (pd.amount ?? 1);
 
 /** Ponto de entrada dos sensores (o mesmo de InkPoint, com inclinação opcional em graus). */
 export interface SensorPoint { x: number; y: number; p: number; tx?: number; ty?: number }
@@ -240,6 +247,9 @@ export interface PointDyn {
   rot?: number[];
   ro?: number[];
   sc?: number[];
+  /** Mistura com a segunda cor (0..1) e giro da matiz (voltas). */
+  mx?: number[];
+  hs?: number[];
   /** Parâmetros com sensor aleatório por carimbo. */
   perDab: [DynParam, ParamDyn][];
 }
@@ -254,6 +264,7 @@ export function pointDynamics(d: BrushDynamics | undefined, pts: SensorPoint[], 
     const s = sensorSeries(pd.sensor, pts, w0, seed, d?.fadeLen);
     if (!s) continue;
     if (p === "rotation") { out.rot = s.map((v) => paramRotation(pd, v)); continue; }
+    if (p === "mix" || p === "hue") { const a = s.map((v) => paramAmount(pd, v)); if (p === "mix") out.mx = a; else out.hs = a; continue; }
     const f = s.map((v) => paramFactor(pd, v));
     if (p === "size") out.size = f;
     else if (p === "opacity" || p === "flow") out.alpha = mul(out.alpha, f);

@@ -1,13 +1,14 @@
 // Estúdio do pincel (0.30): editor completo do pincel ativo, por categorias, com prévia ao vivo e área de teste.
 // Mexer num pincel nativo cria uma cópia ("meu") na primeira mudança. Traços já feitos não mudam (guardam a dinâmica).
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { Brush, brushDyn, getBrush, isNativeBrush, registerBrush } from "../core/brushes";
+import { Brush, brushDyn, getBrush, isNativeBrush, listBrushes, registerBrush } from "../core/brushes";
 import { deleteCustomBrush, duplicateBrush, saveBrushAssets, saveCustomBrushes } from "../core/brushPresets";
 import { activeBrushId, activeEngineCfg, pickBrush, useTool } from "../core/store";
 import { useUI } from "../core/ui";
-import { DEFAULT_TIP, DabTip, STABILIZERS, Stabilizer, TIP_SHAPES, TipShape } from "../core/engine";
+import { DEFAULT_DUAL, DEFAULT_TIP, DabTip, DualTip, STABILIZERS, Stabilizer, TIP_SHAPES, TipShape } from "../core/engine";
+import { BLEND_GROUPS, LayerBlend } from "../core/model";
 import { BrushDynamics, DynParam, ParamDyn, SENSORS, SensorId, defaultParam, legacySizeParam } from "../core/dynamics";
-import { InkPoint } from "../core/model";
+import type { InkPoint } from "../core/model";
 import { InkStyle } from "../core/strokeMesh";
 import { bytesHash, registerAsset } from "../core/assets";
 import { CurveEditor } from "./CurveEditor";
@@ -15,7 +16,7 @@ import { drawStrokeCanvas } from "../render/dabCanvas";
 import { GEN_TEXTURES, tipCanvas } from "../render/tipShapes";
 import { maskCanvas } from "../render/tipMask";
 
-type Cat = "tip" | "size" | "spacing" | "opacity" | "rotation" | "scatter" | "color" | "texture" | "stab";
+type Cat = "tip" | "size" | "spacing" | "opacity" | "rotation" | "scatter" | "color" | "dual" | "texture" | "paint" | "stab" | "org";
 const CATS: { id: Cat; label: string }[] = [
   { id: "tip", label: "Ponta" },
   { id: "size", label: "Tamanho e pressão" },
@@ -23,9 +24,12 @@ const CATS: { id: Cat; label: string }[] = [
   { id: "opacity", label: "Opacidade e fluxo" },
   { id: "rotation", label: "Rotação e forma" },
   { id: "scatter", label: "Spray" },
-  { id: "color", label: "Variação de cor" },
+  { id: "color", label: "Cor" },
+  { id: "dual", label: "Pincel duplo" },
   { id: "texture", label: "Textura" },
+  { id: "paint", label: "Pintura" },
   { id: "stab", label: "Estabilização" },
+  { id: "org", label: "Organização" },
 ];
 
 interface SliderProps { label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void; fmt?: (v: number) => string; hint?: string }
@@ -61,6 +65,8 @@ const SENSORS_FOR: Record<DynParam, SensorId[]> = {
   rotation: ["direction", "tiltDir", "pressure", "random", "strokeRandom", "distance"],
   roundness: ["pressure", "tilt", "speed", "random", "strokeRandom"],
   scatter: ["pressure", "tilt", "speed", "fade", "distance"],
+  mix: ["pressure", "tilt", "speed", "fade", "distance", "random", "strokeRandom"],
+  hue: ["pressure", "tilt", "speed", "fade", "distance", "random", "strokeRandom"],
 };
 
 /** Controle de um parâmetro: sensor (ou desligado), mínimo/giro e a curva. */
@@ -81,8 +87,10 @@ function DynControl({ title, param, dyn, onChange, minLabel }: { title: string; 
       </div>
       {on && (
         <div className="dynctl-body">
-          {param === "rotation"
-            ? <Slider label="Giro máximo" value={cur.amount ?? 1} min={0} max={1} step={0.01} fmt={(v) => `${Math.round(v * 360)}°`} onChange={(v) => onChange({ ...cur, amount: v })} />
+          {param === "rotation" || param === "hue"
+            ? <Slider label={param === "hue" ? "Giro máximo da matiz" : "Giro máximo"} value={cur.amount ?? 1} min={0} max={1} step={0.01} fmt={(v) => `${Math.round(v * 360)}°`} onChange={(v) => onChange({ ...cur, amount: v })} />
+            : param === "mix"
+            ? <Slider label="Mistura máxima" value={cur.amount ?? 1} min={0} max={1} step={0.01} onChange={(v) => onChange({ ...cur, amount: v })} />
             : <Slider label={minLabel} value={cur.min} min={0} max={1} step={0.01} onChange={(v) => onChange({ ...cur, min: v })} hint="Valor com o sensor no zero" />}
           <CurveEditor curve={cur.curve} onChange={(c) => onChange({ ...cur, curve: c })} xLabel={SENSORS.find((s) => s.id === cur.sensor)?.label ?? "Sensor"} />
         </div>
@@ -116,7 +124,15 @@ function useRes(b: Brush) {
     if (b.texture) void maskCanvas(b.texture.id, "texture", !!b.texture.invert).then((c) => alive && setTex(c));
     return () => { alive = false; };
   }, [b.texture?.id, b.texture?.invert]);
-  return { tip: img ?? tipCanvas(tip.shape, tip.hardness), texture: tex };
+  const [dualImg, setDualImg] = useState<HTMLCanvasElement | null>(null);
+  const dual = tip.dual;
+  useEffect(() => {
+    let alive = true;
+    setDualImg(null);
+    if (dual?.image) void maskCanvas(dual.image, "tip").then((c) => alive && setDualImg(c));
+    return () => { alive = false; };
+  }, [dual?.image]);
+  return { tip: img ?? tipCanvas(tip.shape, tip.hardness, tip.wet ?? 0), texture: tex, dual: dual ? dualImg ?? tipCanvas(dual.shape, dual.hardness) : null };
 }
 
 function StrokeCanvas({ brush, strokes, width, height, onStroke, label }: { brush: Brush; strokes: InkPoint[][]; width: number; height: number; onStroke?: (pts: InkPoint[] | null, done: boolean) => void; label: string }) {
@@ -296,7 +312,13 @@ export function BrushStudio() {
           <p className="hint">Opacidade é o máximo do traço; fluxo é quanto cada carimbo deposita até chegar nele.</p>
           <DynControl title="Opacidade" param="opacity" dyn={dyn.opacity} minLabel="Opacidade mínima" onChange={(d) => editDyn("opacity", d)} />
           <DynControl title="Fluxo" param="flow" dyn={dyn.flow} minLabel="Fluxo mínimo" onChange={(d) => editDyn("flow", d)} />
-          <Chips label="Mistura" value={brush.blend} options={[["normal", "Normal"], ["multiply", "Multiplicar"]] as const} onChange={(v) => edit({ blend: v })} />
+          <label className="field bs-select">
+            <span>Modo de mistura</span>
+            <select value={brush.blend} onChange={(e) => edit({ blend: e.target.value as LayerBlend })}>
+              {BLEND_GROUPS.map((g) => <optgroup key={g.label} label={g.label}>{g.modes.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</optgroup>)}
+            </select>
+          </label>
+          <p className="hint">Fora do Normal, cada carimbo se mistura com o que está embaixo (como pintar direto na camada).</p>
         </>
       );
       case "rotation": return (
@@ -319,10 +341,76 @@ export function BrushStudio() {
       case "color": return (
         <>
           {needDab}
-          <Slider label="Matiz" value={tip.hueJ ?? 0} min={0} max={1} step={0.01} onChange={(v) => editTip({ hueJ: v })} hint="Variação por carimbo" />
+          <label className="field bs-color">
+            <span>Segunda cor</span>
+            <input type="color" value={tip.color2 ?? "#ffffff"} onChange={(e) => editTip({ color2: e.target.value })} />
+            <span className="hint">A primeira é a cor escolhida na barra.</span>
+          </label>
+          <DynControl title="Mistura com a segunda cor" param="mix" dyn={dyn.mix} minLabel="" onChange={(d) => editDyn("mix", d)} />
+          <DynControl title="Matiz" param="hue" dyn={dyn.hue} minLabel="" onChange={(d) => editDyn("hue", d)} />
+          <h4 className="bs-sub">Variação aleatória por carimbo</h4>
+          <Slider label="Matiz" value={tip.hueJ ?? 0} min={0} max={1} step={0.01} onChange={(v) => editTip({ hueJ: v })} />
           <Slider label="Saturação" value={tip.satJ ?? 0} min={0} max={1} step={0.01} onChange={(v) => editTip({ satJ: v })} />
           <Slider label="Brilho" value={tip.valJ ?? 0} min={0} max={1} step={0.01} onChange={(v) => editTip({ valJ: v })} />
-          <p className="hint">A variação aparece no quadro; a prévia mostra a cor base.</p>
+        </>
+      );
+      case "dual": {
+        const d = tip.dual;
+        const setD = (p: Partial<DualTip>) => editTip({ dual: { ...DEFAULT_DUAL, ...tip.dual, ...p } });
+        return (
+          <>
+            {needDab}
+            <div className="row"><Toggle on={!!d} onChange={(v) => editTip({ dual: v ? { ...DEFAULT_DUAL } : undefined })}>Usar pincel duplo</Toggle></div>
+            <p className="hint">Uma segunda ponta passa junto e recorta a primeira: só fica tinta onde as duas se encontram (giz, carvão, pincel seco).</p>
+            {d && (
+              <>
+                <div className="bs-shapes" role="radiogroup" aria-label="Forma da segunda ponta">
+                  {TIP_SHAPES.map((sh) => {
+                    const on = !d.image && (d.shape ?? "round") === sh.id;
+                    return <button key={sh.id} type="button" role="radio" aria-checked={on} className={on ? "bs-shape on" : "bs-shape"} title={sh.label} onClick={() => setD({ shape: sh.id === "round" ? undefined : sh.id, image: undefined })}><img src={shapeThumb(sh.id)} alt="" /><span>{sh.label}</span></button>;
+                  })}
+                </div>
+                <Slider label="Tamanho" value={d.size} min={0.05} max={3} step={0.05} onChange={(v) => setD({ size: v })} hint="Em relação à ponta principal" />
+                <Slider label="Dureza" value={d.hardness} min={0} max={1} step={0.05} onChange={(v) => setD({ hardness: v })} />
+                <Slider label="Espaçamento" value={d.spacing} min={0.02} max={2} step={0.01} onChange={(v) => setD({ spacing: v })} />
+                <Slider label="Espalhar" value={d.scatter} min={0} max={6} step={0.1} fmt={(v) => `${v.toFixed(1)}×`} onChange={(v) => setD({ scatter: v })} />
+                <Slider label="Quantidade" value={d.count} min={1} max={12} step={1} fmt={(v) => `${v}`} onChange={(v) => setD({ count: v })} />
+              </>
+            )}
+          </>
+        );
+      }
+      case "paint": {
+        const mc = tip.mixCanvas;
+        return (
+          <>
+            {needDab}
+            <Slider label="Bordas molhadas" value={tip.wet ?? 0} min={0} max={1} step={0.05} onChange={(v) => editTip({ wet: v || undefined })} hint="O miolo do carimbo fica mais claro que a borda (aquarela)" />
+            <h4 className="bs-sub">Misturar com o que já está pintado</h4>
+            <Slider label="Quanto pega do papel" value={mc?.amount ?? 0} min={0} max={1} step={0.01} onChange={(v) => editTip({ mixCanvas: v > 0 ? { persist: mc?.persist ?? 0.7, amount: v } : undefined })} hint="0% = só a cor do pincel; 100% = só a cor que já está embaixo" />
+            {mc && <Slider label="Arrasto da cor" value={mc.persist} min={0} max={0.99} step={0.01} onChange={(v) => editTip({ mixCanvas: { ...mc, persist: v } })} hint="Alto = a cor pega no começo vai longe; baixo = troca logo pela cor de baixo" />}
+            <p className="hint">A cor lida fica guardada no traço: ele sai igual ao reabrir o arquivo. Na prévia ao lado a mistura não aparece (não há papel embaixo).</p>
+            <h4 className="bs-sub">Pontas de pintura</h4>
+            <p className="hint">Na aba Ponta: <b>Cerdas</b> (com “Ponta gira com o traço”), <b>Giz</b>, <b>Respingo</b> e <b>Folha</b>.</p>
+          </>
+        );
+      }
+      case "org": return (
+        <>
+          <label className="field">
+            <span>Nome</span>
+            <input type="text" maxLength={48} value={brush.label} onChange={(e) => edit({ label: e.target.value.slice(0, 48) || "Pincel" })} />
+          </label>
+          <label className="field">
+            <span>Categoria</span>
+            <input type="text" maxLength={40} list="bs-groups" value={brush.group ?? ""} placeholder="Sem categoria" onChange={(e) => edit({ group: e.target.value.slice(0, 40) || undefined })} />
+            <datalist id="bs-groups">{[...new Set(listBrushes().map((b) => b.group).filter((g): g is string => !!g))].map((g) => <option key={g} value={g} />)}</datalist>
+          </label>
+          <label className="field">
+            <span>Dica</span>
+            <input type="text" maxLength={200} value={brush.hint} placeholder="Para que serve este pincel" onChange={(e) => edit({ hint: e.target.value.slice(0, 200) })} />
+          </label>
+          <p className="hint">Os pincéis aparecem agrupados pela categoria na lista. Para levar a outro computador, use “Exportar” no painel de pincéis.</p>
         </>
       );
       case "texture": {

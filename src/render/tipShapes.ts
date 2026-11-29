@@ -6,10 +6,47 @@ import type { TipShape } from "../core/engine";
 export const TIP_PX = 128;
 const canvasCache = new Map<string, HTMLCanvasElement>();
 
+/** Pseudoaleatório fixo (as pontas geradas saem sempre iguais). */
+function seeded(n: number) { let x = n >>> 0; return () => { x = (x * 1664525 + 1013904223) >>> 0; return x / 4294967296; }; }
+
+/** Preenche a forma (as de várias partes, como cerdas e respingo, pintam cada parte). */
+function fillShape(g: CanvasRenderingContext2D, shape: TipShape, c: number, r: number) {
+  const rnd = seeded(shape.length * 7919);
+  if (shape === "bristles") {
+    // fileira de cerdas: pontos de tamanhos e alturas variados ao longo do eixo x (gire com o traço para "pentear")
+    for (let i = 0; i < 16; i++) {
+      const x = c - r * 0.92 + (i / 15) * r * 1.84 + (rnd() - 0.5) * r * 0.05;
+      const y = c + (rnd() - 0.5) * r * 0.5;
+      g.beginPath(); g.ellipse(x, y, r * (0.05 + rnd() * 0.05), r * (0.12 + rnd() * 0.2), 0, 0, Math.PI * 2); g.fill();
+    }
+    return;
+  }
+  if (shape === "splatter") {
+    for (let i = 0; i < 26; i++) {
+      const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * r * 0.85, rr = r * (0.04 + rnd() * rnd() * 0.22);
+      g.beginPath(); g.arc(c + Math.cos(a) * d, c + Math.sin(a) * d, rr, 0, Math.PI * 2); g.fill();
+    }
+    return;
+  }
+  if (shape === "chalk") {
+    // disco com borda roída e furinhos (giz / carvão)
+    g.beginPath();
+    for (let i = 0; i <= 40; i++) { const a = (i / 40) * Math.PI * 2, k = 0.78 + rnd() * 0.22; const x = c + Math.cos(a) * r * k, y = c + Math.sin(a) * r * k; if (i) g.lineTo(x, y); else g.moveTo(x, y); }
+    g.closePath(); g.fill();
+    g.globalCompositeOperation = "destination-out";
+    for (let i = 0; i < 60; i++) { const a = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * r * 0.9; g.beginPath(); g.arc(c + Math.cos(a) * d, c + Math.sin(a) * d, r * (0.02 + rnd() * 0.06), 0, Math.PI * 2); g.fill(); }
+    g.globalCompositeOperation = "source-over";
+    return;
+  }
+  shapePath(g, shape, c, r);
+  g.fill();
+}
+
 function shapePath(g: CanvasRenderingContext2D, shape: TipShape, c: number, r: number) {
   g.beginPath();
   if (shape === "square") g.rect(c - r, c - r, 2 * r, 2 * r);
   else if (shape === "line") g.rect(c - r, c - r * 0.12, 2 * r, r * 0.24);
+  else if (shape === "leaf") { g.moveTo(c - r, c); g.quadraticCurveTo(c, c - r * 0.75, c + r, c); g.quadraticCurveTo(c, c + r * 0.75, c - r, c); g.closePath(); }
   else if (shape === "diamond") { g.moveTo(c, c - r); g.lineTo(c + r, c); g.lineTo(c, c + r); g.lineTo(c - r, c); g.closePath(); }
   else if (shape === "triangle") {
     for (let i = 0; i < 3; i++) { const a = -Math.PI / 2 + (i * 2 * Math.PI) / 3; const x = c + Math.cos(a) * r, y = c + 0.15 * r + Math.sin(a) * r; if (i) g.lineTo(x, y); else g.moveTo(x, y); }
@@ -21,10 +58,11 @@ function shapePath(g: CanvasRenderingContext2D, shape: TipShape, c: number, r: n
 }
 
 /** Ponta branca + alfa (lado TIP_PX) com a forma e a dureza dadas (cache por forma e degrau de 0.1 da dureza). */
-export function tipCanvas(shape: TipShape | undefined, hardness: number): HTMLCanvasElement {
+export function tipCanvas(shape: TipShape | undefined, hardness: number, wet = 0): HTMLCanvasElement {
   const sh = shape ?? "round";
   const k = Math.round(Math.max(0, Math.min(1, hardness)) * 10);
-  const key = `${sh}|${k}`;
+  const wk = Math.round(Math.max(0, Math.min(1, wet)) * 10);
+  const key = `${sh}|${k}|${wk}`;
   let c = canvasCache.get(key);
   if (c) return c;
   c = document.createElement("canvas");
@@ -46,22 +84,42 @@ export function tipCanvas(shape: TipShape | undefined, hardness: number): HTMLCa
     const blur = (1 - h) * R * 0.45;
     const r = R - 1 - blur * 1.1;
     g.fillStyle = "#fff";
-    if (blur < 0.5) { shapePath(g, sh, R, r); g.fill(); }
+    if (blur < 0.5) fillShape(g, sh, R, r);
     else {
       g.shadowColor = "#fff";
       g.shadowBlur = blur;
       g.shadowOffsetX = TIP_PX * 4;
       g.translate(-TIP_PX * 4, 0);
-      shapePath(g, sh, R, r);
-      g.fill();
+      fillShape(g, sh, R, r);
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.shadowColor = "transparent";
-      // miolo sólido proporcional à dureza
-      if (h > 0.2) { shapePath(g, sh, R, r * (0.3 + 0.6 * h)); g.fill(); }
+      // miolo sólido proporcional à dureza (só nas formas de uma peça)
+      if (h > 0.2 && !MULTI.has(sh)) { shapePath(g, sh, R, r * (0.3 + 0.6 * h)); g.fill(); }
     }
   }
+  if (wk > 0) wetEdges(c, wk / 10);
   canvasCache.set(key, c);
   return c;
+}
+
+const MULTI = new Set<TipShape>(["bristles", "splatter", "chalk"]);
+
+/** Bordas molhadas: o miolo perde tinta e a borda fica (a tinta "corre" para a borda, como aquarela). */
+function wetEdges(c: HTMLCanvasElement, wet: number) {
+  const S = c.width;
+  const blur = document.createElement("canvas");
+  blur.width = blur.height = S;
+  const b = blur.getContext("2d")!;
+  b.shadowColor = "#fff"; b.shadowBlur = S * 0.08; b.shadowOffsetX = S * 4;
+  b.drawImage(c, -S * 4, 0);
+  const g = c.getContext("2d", { willReadFrequently: true })!;
+  const src = g.getImageData(0, 0, S, S), bl = b.getImageData(0, 0, S, S).data;
+  const p = src.data;
+  for (let i = 3; i < p.length; i += 4) {
+    const inner = bl[i] / 255; // ~1 no miolo, cai perto da borda
+    p[i] = Math.round(p[i] * (1 - wet * 0.8 * inner * inner));
+  }
+  g.putImageData(src, 0, 0);
 }
 
 const contourCache = new WeakMap<HTMLCanvasElement, Float32Array>();

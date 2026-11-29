@@ -262,11 +262,32 @@ export interface DabTip {
   flipRandom?: boolean;
   /** Espaçamento fixo em px do mundo (ignora `spacing`). */
   spacingPx?: number;
+  // ---- 0.30 níveis 2–4 ----
+  /** Segunda cor do pincel (#RRGGBB), misturada pela dinâmica "mix". */
+  color2?: string;
+  /** Bordas molhadas (0..1): o miolo do carimbo fica mais claro que a borda (aquarela). */
+  wet?: number;
+  /** Pincel duplo: uma segunda ponta que RECORTA a primeira (só fica tinta onde as duas passam). */
+  dual?: DualTip;
+  /** Misturar com o papel: a tinta pega a cor que já está embaixo (`amount`) e a carrega pelo traço (`persist`). */
+  mixCanvas?: { amount: number; persist: number };
 }
-export type TipShape = "round" | "square" | "triangle" | "star" | "diamond" | "line";
+export interface DualTip {
+  shape?: TipShape;
+  image?: string;
+  /** Tamanho relativo à ponta principal. */
+  size: number;
+  spacing: number;
+  scatter: number;
+  count: number;
+  hardness: number;
+}
+export const DEFAULT_DUAL: DualTip = { shape: "chalk", size: 0.5, spacing: 0.25, scatter: 1.2, count: 2, hardness: 0.7 };
+export type TipShape = "round" | "square" | "triangle" | "star" | "diamond" | "line" | "bristles" | "chalk" | "splatter" | "leaf";
 export const TIP_SHAPES: { id: TipShape; label: string }[] = [
   { id: "round", label: "Redonda" }, { id: "square", label: "Quadrada" }, { id: "triangle", label: "Triângulo" },
   { id: "star", label: "Estrela" }, { id: "diamond", label: "Losango" }, { id: "line", label: "Linha" },
+  { id: "bristles", label: "Cerdas" }, { id: "chalk", label: "Giz" }, { id: "splatter", label: "Respingo" }, { id: "leaf", label: "Folha" },
 ];
 export const DEFAULT_TIP: DabTip = { spacing: 0.08, hardness: 0.88, flow: 1, roundness: 1, angle: 0, follow: false, jitter: 0 };
 
@@ -296,6 +317,28 @@ function extraTip(r: Record<string, unknown>, base: DabTip): Partial<DabTip> {
   for (const k of ["flipX", "flipY", "flipRandom"] as const) if ((typeof r[k] === "boolean" ? r[k] : base[k]) === true) out[k] = true;
   const px = num(r.spacingPx, base.spacingPx ?? 0, 0, 2000);
   if (px > 0) out.spacingPx = Math.max(0.3, px);
+  const c2 = typeof r.color2 === "string" ? r.color2 : base.color2;
+  if (c2 && /^#[0-9a-f]{6}$/i.test(c2)) out.color2 = c2;
+  const wet = num(r.wet, base.wet ?? 0, 0, 1);
+  if (wet > 0) out.wet = wet;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const d: any = r.dual && typeof r.dual === "object" ? r.dual : base.dual;
+  if (d) {
+    const sh = TIP_SHAPES.some((t) => t.id === d.shape) ? d.shape : undefined;
+    out.dual = {
+      ...(sh && sh !== "round" ? { shape: sh } : {}),
+      ...(typeof d.image === "string" && ASSET_ID.test(d.image) ? { image: d.image } : {}),
+      size: num(d.size, DEFAULT_DUAL.size, 0.05, 4), spacing: num(d.spacing, DEFAULT_DUAL.spacing, 0.02, 4),
+      scatter: num(d.scatter, DEFAULT_DUAL.scatter, 0, 8), count: Math.round(num(d.count, DEFAULT_DUAL.count, 1, 16)),
+      hardness: num(d.hardness, DEFAULT_DUAL.hardness, 0, 1),
+    };
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const mc: any = r.mixCanvas && typeof r.mixCanvas === "object" ? r.mixCanvas : base.mixCanvas;
+  if (mc) {
+    const amount = num(mc.amount, 0, 0, 1);
+    if (amount > 0) out.mixCanvas = { amount, persist: num(mc.persist, 0.7, 0, 0.99) };
+  }
   return out;
 }
 
@@ -305,10 +348,14 @@ export interface Dab {
   dh?: number; ds?: number; dv?: number;
   /** 0.30: proporção própria do carimbo (sem = a da ponta) e espelhamento */
   ro?: number; fx?: boolean; fy?: boolean;
+  /** 0.30: mistura com a segunda cor (0..1), giro da matiz (voltas), cor pega do papel (0xRRGGBB) */
+  mx?: number; hs?: number; pick?: number;
+  /** Cor final do carimbo (0xRRGGBB), calculada em core/strokeMesh.ts quando há variação de cor */
+  col?: number;
 }
 
 /** Amostra do caminho para os carimbos. Campos opcionais vêm das dinâmicas (core/dynamics.ts). */
-export interface DabSample { x: number; y: number; r: number; a: number; /** giro extra (rad) */ rot?: number; /** fator da proporção */ ro?: number; /** fator do spray */ sc?: number }
+export interface DabSample { x: number; y: number; r: number; a: number; /** giro extra (rad) */ rot?: number; /** fator da proporção */ ro?: number; /** fator do spray */ sc?: number; /** mistura / matiz / cor do papel */ mx?: number; hs?: number; pick?: number }
 
 /** Modulação por carimbo (sensor "aleatório"): recebe o carimbo pronto e um sorteio 0..1. */
 export type DabMod = (d: Dab, rnd: () => number) => void;
@@ -335,7 +382,7 @@ export function dabsAlong(samples: DabSample[], tip: DabTip, seed = 1, mod?: Dab
   const color = hj > 0 || sj > 0 || vj > 0;
   const hasRo = samples.some((s) => s.ro !== undefined);
   const flip = !!(tip.flipX || tip.flipY || tip.flipRandom);
-  const emit = (x: number, y: number, r: number, a: number, rot: number, ro?: number, sc?: number) => {
+  const emit = (x: number, y: number, r: number, a: number, rot: number, ro?: number, sc?: number, c?: { mx?: number; hs?: number; pick?: number }) => {
     for (let k = 0; k < count; k++) {
       let px = x, py = y;
       if (spray) {
@@ -351,6 +398,7 @@ export function dabsAlong(samples: DabSample[], tip: DabTip, seed = 1, mod?: Dab
         if (fx) d.fx = true;
         if (fy) d.fy = true;
       }
+      if (c) { if (c.mx !== undefined) d.mx = c.mx; if (c.hs !== undefined) d.hs = c.hs; if (c.pick !== undefined) d.pick = c.pick; }
       if (mod) mod(d, rnd);
       out.push(d);
     }
@@ -366,7 +414,9 @@ export function dabsAlong(samples: DabSample[], tip: DabTip, seed = 1, mod?: Dab
   const first = samples[0];
   let dir = 0;
   if (samples.length > 1) dir = Math.atan2(samples[1].y - first.y, samples[1].x - first.x);
-  emit(first.x, first.y, first.r, first.a, (tip.follow ? dir + base : base) + (first.rot ?? 0), first.ro, first.sc);
+  const hasC = samples.some((s) => s.mx !== undefined || s.hs !== undefined || s.pick !== undefined);
+  const cAt = (p: DabSample, q: DabSample, t: number) => (hasC ? { mx: lerp(p.mx, q.mx, t), hs: lerp(p.hs, q.hs, t), pick: t < 0.5 ? p.pick : q.pick ?? p.pick } : undefined);
+  emit(first.x, first.y, first.r, first.a, (tip.follow ? dir + base : base) + (first.rot ?? 0), first.ro, first.sc, cAt(first, first, 0));
   let carry = 0; // distância andada desde o último carimbo
   const px = tip.spacingPx ?? 0;
   for (let i = 1; i < samples.length; i++) {
@@ -385,7 +435,7 @@ export function dabsAlong(samples: DabSample[], tip: DabTip, seed = 1, mod?: Dab
       carry = 0;
       const r2 = p.r + (q.r - p.r) * t;
       emit(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t, r2, p.a + (q.a - p.a) * t,
-        (tip.follow ? dir + base : base) + lerpAng(p.rot, q.rot, t), lerp(p.ro, q.ro, t), lerp(p.sc, q.sc, t));
+        (tip.follow ? dir + base : base) + lerpAng(p.rot, q.rot, t), lerp(p.ro, q.ro, t), lerp(p.sc, q.sc, t), cAt(p, q, t));
     }
   }
   return out;

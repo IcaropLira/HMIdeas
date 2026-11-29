@@ -1,5 +1,6 @@
 import { getAsset, registerAsset } from "./assets";
 import { Brush, hasBrush, isNativeBrush, listBrushes, registerBrush, unregisterBrush } from "./brushes";
+import { LAYER_BLENDS } from "./model";
 
 export const BRUSH_PRESET_FORMAT = "hmideas-brush";
 export const BRUSH_PACK_FORMAT = "hmideas-brush-pack";
@@ -27,7 +28,7 @@ export function isBrushPreset(value: unknown): value is Brush {
     isPositive(value.size) && isUnit(value.thinning) && isUnit(value.simThinning) &&
     isUnit(value.smoothing) && isUnit(value.streamline) &&
     (value.taper === null || isUnit(value.taper)) && typeof value.round === "boolean" &&
-    isUnit(value.opacity) && (value.blend === "normal" || value.blend === "multiply") &&
+    isUnit(value.opacity) && typeof value.blend === "string" && LAYER_BLENDS.some((b) => b.id === value.blend) &&
     (value.defaultColor === undefined || isColor(value.defaultColor)) &&
     typeof value.hint === "string" && value.hint.length <= 240 &&
     // campos opcionais (presets v1 mais antigos não os têm; completam com os padrões)

@@ -2408,3 +2408,8 @@ body[data-sidebar="collapsed"] { --side: 56px; }
   .bs-name { width: 100%; }
 }
 canvas.bprev { object-fit: contain; }
+.bs-sub { margin: 6px 0 -4px; font-size: 13px; font-weight: 600; color: var(--ink-soft); }
+.bs-select select { font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+.bs-color { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.bs-color input[type="color"] { width: 44px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: none; }
+.brush-search { width: 100%; font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }

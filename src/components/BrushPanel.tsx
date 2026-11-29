@@ -25,7 +25,9 @@ export function BrushPanel() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [, refresh] = useState(0);
   const bump = () => refresh((v) => v + 1);
-  const brushes = listBrushes();
+  const [q, setQ] = useState("");
+  const norm = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const brushes = listBrushes().filter((b) => !q.trim() || norm(`${b.label} ${b.group ?? ""} ${b.hint}`).includes(norm(q.trim())));
   const current = getBrush(activeBrushId(t)); // a borracha usa a mesma biblioteca (ver `pickBrush`)
   const custom = customBrushes();
   const editable = !isNativeBrush(current.id);
@@ -74,6 +76,10 @@ export function BrushPanel() {
 
   return (
     <div className="panel brushpanel" role="dialog" aria-label="Pincéis">
+      {listBrushes().length > 8 && (
+        <input className="brush-search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Procurar pincel" aria-label="Procurar pincel" />
+      )}
+      {!brushes.length && <p className="hint">Nenhum pincel com “{q}”.</p>}
       {groupBrushes(brushes).map(([group, list]) => (
       <div key={group} className="brush-group">
       {group && <h4 className="brush-group-title">{group}</h4>}

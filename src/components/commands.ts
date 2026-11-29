@@ -144,7 +144,7 @@ const TOOLS: [ToolId, string, string[]][] = [
   ["ellipse", "Elipse", ["O", "4"]], ["arrow", "Seta", ["A", "5"]], ["line", "Linha", ["6"]], ["mindmap", "Mapa mental", ["M"]],
   ["frame", "Quadro", ["F"]], ["vertex", "Vértice (grafo)", ["N"]], ["edge", "Aresta (grafo)", ["G"]], ["laser", "Ponteiro laser", ["Z"]],
   ["laserpen", "Caneta laser", ["Shift+Z"]], ["tape", "Fita (esconder)", ["U"]],
-  ["ruler", "Réguas", ["Shift+L"]], ["liquify", "Liquify", ["Shift+W"]],
+  ["ruler", "Réguas", ["Shift+L"]], ["liquify", "Liquify", ["Shift+W"]], ["fill", "Balde de tinta", ["Shift+G"]], ["gradient", "Degradê", ["Shift+D"]],
 ];
 
 function buildCommands(): Command[] {
@@ -527,7 +527,7 @@ const NOT_TOOL = ["tool.sizeUp", "tool.sizeDown", "tool.eraserMode", "tool.recog
 let hold: { tool: ToolId; brush: string; at: number; code: string } | null = null;
 let mod: { key: "Control" | "Alt"; timer: ReturnType<typeof setTimeout> | null; prev: ToolId | null; active: boolean } | null = null;
 const HOLD_MS = 350;
-const DRAWING: ToolId[] = ["pen", "eraser", "tape", "ruler", "liquify", "rect", "ellipse", "diamond", "arrow", "line", "text", "laser", "laserpen", "mindmap", "frame", "vertex", "edge"];
+const DRAWING: ToolId[] = ["pen", "eraser", "tape", "ruler", "liquify", "fill", "gradient", "rect", "ellipse", "diamond", "arrow", "line", "text", "laser", "laserpen", "mindmap", "frame", "vertex", "edge"];
 
 function cancelModHold() {
   if (mod && !mod.active && mod.timer) { clearTimeout(mod.timer); mod = null; }

@@ -22,7 +22,7 @@ export const ERASER_MODES: [EraserMode, string, string][] = [
   ["soft", "Goma suave", "Borda macia que vai clareando aos poucos (só na camada ativa)"],
   ["intersect", "Até a interseção", "Apaga o trecho do traço até onde ele cruza outro traço"],
 ];
-export type ToolId = "pen" | "eraser" | "hand" | "select" | "lasso" | "text" | "mindmap" | "frame" | "laser" | "laserpen" | "vertex" | "edge" | "tape" | "ruler" | "liquify" | ShapeType | LinearType;
+export type ToolId = "pen" | "eraser" | "hand" | "select" | "lasso" | "text" | "mindmap" | "frame" | "laser" | "laserpen" | "vertex" | "edge" | "tape" | "ruler" | "liquify" | "fill" | "gradient" | ShapeType | LinearType;
 
 const HISTORY_LIMIT = 200;
 
@@ -415,6 +415,15 @@ interface ToolState {
   liquifyMode: LiquifyMode;
   liquifySize: number;
   liquifyStrength: number;
+  /** Balde/degradê (0.27): de onde o balde enxerga as linhas, tolerância de cor, fechar falhas (px de tela), áreas abertas,
+   * pintar por baixo dos traços da camada, tipo de degradê e se vai até transparente. */
+  fillSource: "all" | "layer" | "reference";
+  fillTolerance: number;
+  fillGap: number;
+  fillOpen: boolean;
+  fillUnder: boolean;
+  gradientKind: "linear" | "radial";
+  gradientToClear: boolean;
   setTool: (t: ToolId) => void;
   /** Troca o brush (e a cor, se o brush tiver cor própria ou já tiver sido usado com outra). */
   setBrush: (id: string) => void;
@@ -479,6 +488,13 @@ export const useTool = create<ToolState>()(
       liquifyMode: "push",
       liquifySize: 120,
       liquifyStrength: 0.6,
+      fillSource: "all",
+      fillTolerance: 40,
+      fillGap: 2,
+      fillOpen: false,
+      fillUnder: true,
+      gradientKind: "linear",
+      gradientToClear: false,
       engine: DEFAULT_ENGINE,
       engineCfg: engineDef(DEFAULT_ENGINE).cfg,
       setTool: (tool) => set({ tool, picking: false }),
@@ -546,6 +562,13 @@ export const useTool = create<ToolState>()(
         liquifyMode: s.liquifyMode,
         liquifySize: s.liquifySize,
         liquifyStrength: s.liquifyStrength,
+        fillSource: s.fillSource,
+        fillTolerance: s.fillTolerance,
+        fillGap: s.fillGap,
+        fillOpen: s.fillOpen,
+        fillUnder: s.fillUnder,
+        gradientKind: s.gradientKind,
+        gradientToClear: s.gradientToClear,
         engine: s.engine,
         engineCfg: s.engineCfg,
       }),

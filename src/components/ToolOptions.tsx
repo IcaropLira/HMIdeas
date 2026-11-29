@@ -221,6 +221,31 @@ export function ToolOptions({ mode }: { mode: Mode }) {
     );
   }
   if (tool === "ruler") return <RulerOptions mode={mode} />;
+  if (tool === "fill" || tool === "gradient") {
+    const ic = (d: ReactNode) => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">{d}</svg>;
+    return (
+      <>
+        {tool === "fill" ? (
+          <>
+            <Field label="Enxergar" mode={mode}><Seg<"all" | "layer" | "reference"> label="Linhas que o balde enxerga" value={t.fillSource} onChange={(v) => t.set({ fillSource: v })}
+              options={[["all", ic(<><rect x="4" y="4" width="10" height="10" rx="1" /><rect x="10" y="10" width="10" height="10" rx="1" /></>), "Todas as camadas visíveis"], ["layer", ic(<rect x="6" y="6" width="12" height="12" rx="1" />), "Só a camada ativa"], ["reference", ic(<><circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="2.5" /></>), "Só as camadas de referência (◎)"]]} /></Field>
+            <Field label="Tolerância" mode={mode}><Range label="Tolerância de cor" value={t.fillTolerance} min={0} max={200} step={5} onChange={(v) => t.set({ fillTolerance: v })} fmt={(v) => String(v)} /></Field>
+            <Field label="Fechar falhas" mode={mode}><Range label="Fechar falhas nas linhas" value={t.fillGap} min={0} max={12} step={1} onChange={(v) => t.set({ fillGap: v })} fmt={(v) => (v ? `${v}px` : "não")} /></Field>
+            <button className={t.fillOpen ? "chip on" : "chip"} aria-pressed={t.fillOpen} onClick={() => t.set({ fillOpen: !t.fillOpen })} title="Preencher mesmo se a área vazar até a borda da tela">Áreas abertas</button>
+          </>
+        ) : (
+          <>
+            <Field label="Tipo" mode={mode}><Seg<"linear" | "radial"> label="Tipo de degradê" value={t.gradientKind} onChange={(v) => t.set({ gradientKind: v })}
+              options={[["linear", <span key="l" className="grad-sw" style={{ background: `linear-gradient(90deg, ${t.color}, ${t.gradientToClear ? "transparent" : t.color2})` }} />, "Linear"], ["radial", <span key="r" className="grad-sw" style={{ background: `radial-gradient(circle, ${t.color}, ${t.gradientToClear ? "transparent" : t.color2})` }} />, "Radial"]]} /></Field>
+            <Field label="Até" mode={mode}><Seg<"c2" | "clear"> label="Cor final" value={t.gradientToClear ? "clear" : "c2"} onChange={(v) => t.set({ gradientToClear: v === "clear" })}
+              options={[["c2", <span key="c" className="grad-dot" style={{ background: t.color2 }} />, "Cor secundária (X troca)"], ["clear", <span key="t" className="grad-dot clear" />, "Transparente"]]} /></Field>
+          </>
+        )}
+        <button className={t.fillUnder ? "chip on" : "chip"} aria-pressed={t.fillUnder} onClick={() => t.set({ fillUnder: !t.fillUnder })} title="A tinta entra por baixo dos traços da camada ativa">Por baixo</button>
+        <Hint>{tool === "fill" ? "Toque dentro de uma área fechada. A tinta entra na camada ativa como imagem e passa um pouco por baixo das linhas. Use a cor e a opacidade atuais." : "Arraste do começo ao fim do degradê (Shift trava 15°). Ele cobre a folha inteira: numa camada recortada ou com transparência travada fica só dentro do desenho."}</Hint>
+      </>
+    );
+  }
   if (tool === "liquify") {
     return (
       <>
@@ -352,7 +377,7 @@ export function OptionsBar() {
   const hasSel = useSel((s) => s.ids.length > 0);
   const tool = useTool((s) => s.tool);
   const editing = useEdit((s) => !!s.session);
-  const name = hasSel && !editing ? "Seleção" : ({ select: "Selecionar", lasso: "Laço", pen: "Caneta", eraser: "Borracha", hand: "Mão", text: "Texto", rect: "Retângulo", ellipse: "Elipse", diamond: "Losango", arrow: "Seta", line: "Linha", mindmap: "Mapa mental", frame: "Quadro", laser: "Laser", laserpen: "Caneta laser", tape: "Fita", ruler: "Réguas", liquify: "Liquify", vertex: "Vértice", edge: "Aresta" } as Record<string, string>)[tool] ?? tool;
+  const name = hasSel && !editing ? "Seleção" : ({ select: "Selecionar", lasso: "Laço", pen: "Caneta", eraser: "Borracha", hand: "Mão", text: "Texto", rect: "Retângulo", ellipse: "Elipse", diamond: "Losango", arrow: "Seta", line: "Linha", mindmap: "Mapa mental", frame: "Quadro", laser: "Laser", laserpen: "Caneta laser", tape: "Fita", ruler: "Réguas", liquify: "Liquify", fill: "Balde", gradient: "Degradê", vertex: "Vértice", edge: "Aresta" } as Record<string, string>)[tool] ?? tool;
   return (
     <div className="optionsbar" role="toolbar" aria-label={`Opções: ${name}`} data-text-ui={editing ? "" : undefined}>
       <button className="ob-name" onClick={() => showPanel("props")} title="Abrir o painel Propriedades">{name}</button>

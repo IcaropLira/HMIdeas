@@ -226,6 +226,8 @@ export function Toolbar() {
     laser: <ToolGroupBtn group="laser" label="Laser" items={[ti("laser", "Ponteiro laser", ICON.laser), ti("laserpen", "Caneta laser", ICON.laserpen)]} />,
     pens: <FavPens compact />,
     tape: toolBtn("tape", "Fita", <><path d="M3 9l15-5 3 9-15 5z" /><path d="M7 10.5l2.5 6.5M11 9.2l2.5 6.5M15 7.8l2.5 6.5" /></>, "Fita (U): arraste por cima para esconder; um toque revela"),
+    fill: toolBtn("fill", "Balde de tinta", <><path d="M5 11l7-7 7 7-7 7z" /><path d="M5 11h14" /><path d="M20 15c0 1.5 1 2.5 1 3.5a1 1 0 01-2 0c0-1 1-2 1-3.5z" /></>, "Balde de tinta (Shift+G): toque dentro de uma área fechada"),
+    gradient: toolBtn("gradient", "Degradê", <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M7 5v14M11 5v14" opacity=".55" /><path d="M15 5v14" opacity=".25" /></>, "Degradê (Shift+D): arraste do começo ao fim"),
     liquify: toolBtn("liquify", "Liquify", <><path d="M3 15c3-6 5 4 9-2s6 2 9-2" /><circle cx="15" cy="9" r="4" strokeDasharray="2 2" /></>, "Liquify (Shift+W): passe por cima dos traços para empurrar, inflar, girar…"),
     ruler: toolBtn("ruler", "Réguas", <><path d="M3 17L17 3l4 4L7 21z" /><path d="M7 13l2 2M10 10l2 2M13 7l2 2" /></>, "Réguas (Shift+L): arraste para criar; Alt+1 liga/desliga o encaixe"),
     hand: <ToolGroupBtn group="hand" label="Navegar" items={[ti("hand", "Mover tela", ICON.hand)]} />,

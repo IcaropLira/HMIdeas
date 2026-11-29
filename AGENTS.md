@@ -145,6 +145,9 @@ HM Ideas é um app próprio de quadro branco + caderno de anotações com caneta
 - [x] 0.25 (Deformar): perspectiva, distorcer e malha (2×2 a 6×6) sobre a seleção; ferramenta Liquify (empurrar, inflar, contrair,
   girar, alisar) em traços e linhas
 - [ ] 0.25: formas/textos/imagens só acompanham pela caixa (não curvam); deformar imagens de verdade (malha com textura)
+- [x] 0.27 (Balde e degradê): balde de tinta (todas as camadas / só a ativa / só referência, tolerância, fechar falhas, áreas abertas,
+  tinta por baixo das linhas) e degradê linear/radial (até a cor secundária ou transparente)
+- [ ] 0.27: preenchimento vetorial (hoje é imagem PNG); degradê em várias cores e editável depois; balde "fechar e preencher" com laço
 - [ ] M3: **Reconhecimento de formas, escrita→texto, busca em manuscrito**, templates, adesivos, áudio
 
 ## Brushes (pincéis)
@@ -738,3 +741,16 @@ O dono NÃO baixa zip a cada mudança. Ele aplica **patches** com `npm run patch
   `cleanTextDoc`). `addVersion` (não repete conteúdo igual), `restoreVersion` (guarda a atual antes, "Antes de restaurar"), `removeVersion`,
   `wantsAutoVersion` (mudou e a última tem ≥ 10 min). O editor verifica a cada minuto e ao desmontar (Home/quadro); cada versão é um passo
   de desfazer (`commitText`). Painel "Versões" na lateral; rodapé mostra as palavras da página aberta.
+
+### Balde e degradê (0.27)
+- `core/floodFill.ts` (puro): `wallsFrom` (parede = pixel com cor/alfa pré-multiplicados diferente do tocado além da tolerância), `dilate`
+  (distância de quarteirão em duas varreduras, custo linear para qualquer raio), `fillRegion` (varredura por linhas com pilha; `leaked` = tocou a
+  borda), `bucketFill` (paredes → fechar falhas → preencher → crescer `gap + spread` por baixo das linhas; toque em cima da linha procura o vazio
+  mais perto).
+- `components/fillTool.ts`: `bucketAt` fotografa a área VISÍVEL (presa à folha nas páginas fixas) com `exportSvg` → canvas (até ~4 MP, na
+  resolução da tela), roda o balde e grava a tinta como imagem PNG (`attachment` `kind: "image"`, nome "Preenchimento") na camada ativa, por
+  padrão ANTES dos elementos dela (`placeInLayer`; marca `alphaLock` se a camada estiver travada). Área que vaza para a borda é recusada (aviso)
+  a não ser com "Áreas abertas". `gradientFromTo` desenha o degradê num canvas de até 1024 px (esticado) do tamanho da folha/área visível.
+- `useTool`: `fillSource` (all/layer/reference), `fillTolerance`, `fillGap` (px de tela × dpr), `fillOpen`, `fillUnder`, `gradientKind`,
+  `gradientToClear` (persistidos). Ferramentas `fill` (Shift+G) e `gradient` (Shift+D; Shift trava 15°; a linha do arraste usa
+  `Renderer.setWarpOverlay`). Opções com ícones/amostras em `ToolOptions`.

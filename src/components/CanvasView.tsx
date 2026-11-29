@@ -38,10 +38,11 @@ import { StrokeGuide, beginGuide, makeRuler, rulerHandleAt, Ruler } from "../cor
 import { endRulerPreview, pageRulers, previewRulers, useRulerUI } from "./rulerActions";
 import { moveHandle, useWarp, warpLines } from "./warpActions";
 import { liquifyElement } from "../core/warp";
+import { bucketAt, gradientFromTo } from "./fillTool";
 import { makeEdge, makeVertex, nextVertexName, useEdgeLabel, useGraphTool, vertexAt } from "../core/graphEdit";
 
 interface Smoothed { x: number; y: number; p: number; t: number }
-type Mode = "ink" | "erase" | "shape" | "linear" | "select" | "text" | "frame" | "tape" | "laser" | "laserpen" | "graph" | "ruler" | "warp" | "liquify";
+type Mode = "ink" | "erase" | "shape" | "linear" | "select" | "text" | "frame" | "tape" | "laser" | "laserpen" | "graph" | "ruler" | "warp" | "liquify" | "gradient";
 
 const isShapeTool = (t: string): t is ShapeType => (SHAPE_TYPES as string[]).includes(t);
 const isLinearTool = (t: string): t is LinearType => t === "line" || t === "arrow";
@@ -162,6 +163,7 @@ export function CanvasView() {
     let warpIdx = -1;
     let liqBase: HirakuDoc | null = null;
     let liqLast: Pt | null = null;
+    let gradA: Pt | null = null, gradB: Pt | null = null;
     // ferramentas de grafo: arraste a partir de um vértice
     let graphFrom: NodeElement | null = null;
     let graphStart = { x: 0, y: 0 };
@@ -456,6 +458,17 @@ export function CanvasView() {
               mode = best >= 0 ? "warp" : "text";
               return;
             }
+            if (t.tool === "fill" && !s.eraserTip) {
+              const P = screenToWorld(useView.getState().camera, s.x, s.y);
+              mode = "text";
+              void bucketAt(P.x, P.y);
+              return;
+            }
+            if (t.tool === "gradient" && !s.eraserTip) {
+              mode = "gradient";
+              gradA = gradB = screenToWorld(useView.getState().camera, s.x, s.y);
+              return;
+            }
             if (t.tool === "liquify" && !s.eraserTip) {
               mode = "liquify";
               liqBase = useDoc.getState().doc;
@@ -616,6 +629,14 @@ export function CanvasView() {
               bindHintUI(target && target.id !== graphFrom.id ? outlinePath(target) : null);
               return;
             }
+            if (mode === "gradient" && gradA) {
+              const s = samples[samples.length - 1];
+              let P = screenToWorld(useView.getState().camera, s.x, s.y);
+              if (s.shift) P = snapAngle(gradA, P);
+              gradB = P;
+              renderer.setWarpOverlay({ lines: [[gradA, gradB]], handles: [gradA, gradB] });
+              return;
+            }
             if (mode === "warp") {
               const s = samples[samples.length - 1];
               let P = screenToWorld(useView.getState().camera, s.x, s.y);
@@ -770,6 +791,12 @@ export function CanvasView() {
               if (g.weighted) useEdgeLabel.getState().open(edge.id);
               return;
             }
+            if (mode === "gradient") {
+              renderer.setWarpOverlay(null);
+              if (gradA && gradB) gradientFromTo(gradA, gradB);
+              gradA = gradB = null;
+              return;
+            }
             if (mode === "warp") { warpIdx = -1; return; }
             if (mode === "liquify") {
               if (liqBase) useDoc.getState().endPreview(liqBase); // o gesto inteiro = um passo de desfazer
@@ -910,6 +937,7 @@ export function CanvasView() {
             if (mode === "text") return;
             if (mode === "graph") { renderer.previewElement(null); graphFrom = null; selectCtl.refresh(); return; }
             if (mode === "ruler") { if (rulerBase) useDoc.getState().cancelPreview(rulerBase); rulerBase = null; rulerDrag = null; return; }
+            if (mode === "gradient") { renderer.setWarpOverlay(null); gradA = gradB = null; return; }
             if (mode === "warp") { warpIdx = -1; return; }
             if (mode === "liquify") { if (liqBase) useDoc.getState().cancelPreview(liqBase); liqBase = null; liqLast = null; return; }
             if (mode === "laser") { renderer.laserEnd(); return; }

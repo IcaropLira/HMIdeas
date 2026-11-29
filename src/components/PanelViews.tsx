@@ -352,7 +352,7 @@ export function NavigatorPanel() {
 
 const TOOL_GROUPS: { label: string; tools: ToolId[] }[] = [
   { label: "Selecionar", tools: ["select", "lasso", "hand"] },
-  { label: "Desenhar", tools: ["pen", "eraser", "ruler", "liquify", "laser", "laserpen"] },
+  { label: "Desenhar", tools: ["pen", "eraser", "fill", "gradient", "ruler", "liquify", "laser", "laserpen"] },
   { label: "Formas", tools: ["rect", "ellipse", "diamond", "arrow", "line", "text"] },
   { label: "Mapas e grafos", tools: ["mindmap", "frame", "vertex", "edge"] },
 ];

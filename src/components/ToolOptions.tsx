@@ -19,6 +19,7 @@ import { TextBar, TextPanelBody } from "./TextControls";
 import { Icon } from "./Icon";
 import { runCommand, withKey } from "./commands";
 import { RULER_KINDS, RulerKind } from "../core/rulers";
+import { LIQUIFY_MODES, type LiquifyMode } from "../core/warp";
 import { clearRulers, removeRuler, updateRuler, useRulerUI } from "./rulerActions";
 
 type Mode = "bar" | "panel";
@@ -220,6 +221,17 @@ export function ToolOptions({ mode }: { mode: Mode }) {
     );
   }
   if (tool === "ruler") return <RulerOptions mode={mode} />;
+  if (tool === "liquify") {
+    return (
+      <>
+        <Field label="Modo" mode={mode}><Seg<LiquifyMode> label="Modo do liquify" value={t.liquifyMode} onChange={(v) => t.set({ liquifyMode: v })}
+          options={LIQUIFY_MODES.map((m) => [m.id, <svg key={m.id} width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-label={m.label}>{LIQ_ICON[m.id]}</svg>, m.label])} /></Field>
+        <Field label="Tamanho" mode={mode}><Range label="Tamanho do pincel do liquify" value={t.liquifySize} min={20} max={400} step={5} onChange={(v) => t.set({ liquifySize: v })} fmt={(v) => `${v}px`} /></Field>
+        <Field label="Força" mode={mode}><Range label="Força do liquify" value={t.liquifyStrength} min={0.05} max={1} step={0.05} onChange={(v) => t.set({ liquifyStrength: v })} fmt={(v) => `${Math.round(v * 100)}%`} /></Field>
+        <Hint>Passe por cima dos traços e linhas para deformá-los. Cada passada é um passo de desfazer. Para deformar uma seleção inteira use Objeto → Deformar (Ctrl+Alt+D).</Hint>
+      </>
+    );
+  }
   if (tool === "tape") {
     return (
       <>
@@ -340,7 +352,7 @@ export function OptionsBar() {
   const hasSel = useSel((s) => s.ids.length > 0);
   const tool = useTool((s) => s.tool);
   const editing = useEdit((s) => !!s.session);
-  const name = hasSel && !editing ? "Seleção" : ({ select: "Selecionar", lasso: "Laço", pen: "Caneta", eraser: "Borracha", hand: "Mão", text: "Texto", rect: "Retângulo", ellipse: "Elipse", diamond: "Losango", arrow: "Seta", line: "Linha", mindmap: "Mapa mental", frame: "Quadro", laser: "Laser", laserpen: "Caneta laser", tape: "Fita", ruler: "Réguas", vertex: "Vértice", edge: "Aresta" } as Record<string, string>)[tool] ?? tool;
+  const name = hasSel && !editing ? "Seleção" : ({ select: "Selecionar", lasso: "Laço", pen: "Caneta", eraser: "Borracha", hand: "Mão", text: "Texto", rect: "Retângulo", ellipse: "Elipse", diamond: "Losango", arrow: "Seta", line: "Linha", mindmap: "Mapa mental", frame: "Quadro", laser: "Laser", laserpen: "Caneta laser", tape: "Fita", ruler: "Réguas", liquify: "Liquify", vertex: "Vértice", edge: "Aresta" } as Record<string, string>)[tool] ?? tool;
   return (
     <div className="optionsbar" role="toolbar" aria-label={`Opções: ${name}`} data-text-ui={editing ? "" : undefined}>
       <button className="ob-name" onClick={() => showPanel("props")} title="Abrir o painel Propriedades">{name}</button>
@@ -355,6 +367,14 @@ export function OptionsBar() {
 }
 
 const NO_RULERS: never[] = [];
+const LIQ_ICON: Record<LiquifyMode, ReactNode> = {
+  push: <><path d="M4 12h12" /><path d="M12 7l5 5-5 5" /><circle cx="6" cy="12" r="2.5" opacity=".4" /></>,
+  bloat: <><circle cx="12" cy="12" r="3" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4M18 6l-2.5 2.5M6 18l2.5-2.5M6 6l2.5 2.5M18 18l-2.5-2.5" /></>,
+  pinch: <><circle cx="12" cy="12" r="2" /><path d="M12 3v5l-2-2M12 8l2-2M12 21v-5l-2 2M12 16l2 2M3 12h5l-2-2M8 12l-2 2M21 12h-5l2-2M16 12l2 2" /></>,
+  twirl: <path d="M12 12a2 2 0 102-2 5 5 0 10-5 5 8 8 0 108-8" />,
+  untwirl: <path d="M12 12a2 2 0 11-2-2 5 5 0 115 5 8 8 0 11-8-8" />,
+  smooth: <path d="M3 15c3-6 5 4 9-2s6 2 9-2" />,
+};
 // prévias dos modos da borracha: o traço (sólido) e o que some (tracejado)
 const ERASER_ICON: Record<string, ReactNode> = {
   stroke: <><path d="M3 14c4-8 8 4 12-4s6 2 8-2" strokeDasharray="2 3" opacity=".5" /><path d="M18 4l4 4" /></>,

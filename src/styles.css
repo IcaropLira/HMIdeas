@@ -2105,3 +2105,6 @@ html[data-ws="goodnotes"] .bars-top > .tbar:nth-child(2) .pb-add { color: #8a8a9
 .layer.maskl .layer-name b { font-style: italic; }
 .mask-thumb { display: grid; place-items: center; background: #222 !important; color: #fff; }
 .lflag { display: inline-block; margin-right: 4px; color: var(--accent); font-weight: 700; }
+
+/* deformar (0.25) */
+.warpbar { position: fixed; z-index: 29; top: calc(var(--insetT, 0px) + 12px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 6px 8px; background: var(--chrome); border: 1px solid var(--line); border-radius: calc(14px * var(--rs, 1)); box-shadow: var(--shadow); }

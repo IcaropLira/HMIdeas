@@ -101,6 +101,9 @@ export class Renderer {
   private rulerActive: string | null = null;
   private rulerSnap = true;
   private rulerEditing = false;
+  /** Deformar (0.25): contorno/grade e alças, em coordenadas do mundo. */
+  private warpLayer = new Graphics();
+  private warp: { lines: Pt[][]; handles: Pt[] } | null = null;
   private selLayer = new Graphics();
   private overlay = new Graphics();
   /** Ponteiro laser: rastro que some sozinho (tela), nunca vai para o documento. */
@@ -142,7 +145,7 @@ export class Renderer {
       autoDensity: true,
       powerPreference: "high-performance",
     });
-    this.world.addChild(this.elementsMask, this.layerRoot, this.algoLayer, this.rulerLayer, this.live, this.liveInk, this.liveCopies);
+    this.world.addChild(this.elementsMask, this.layerRoot, this.algoLayer, this.rulerLayer, this.live, this.liveInk, this.liveCopies, this.warpLayer);
     this.checker = new TilingSprite({ texture: checkerTexture(), width: 1, height: 1 });
     this.checker.visible = false;
     this.app.stage.addChild(this.sheetLayer, this.checker, this.paperMask, this.paperLayer, this.world, this.selLayer, this.overlay, this.laserLayer);
@@ -184,7 +187,30 @@ export class Renderer {
     this.drawPaper();
     this.drawSelection();
     this.drawRulerLayer();
+    this.drawWarpLayer();
     this.scheduleTextRes();
+  }
+
+  setWarpOverlay(o: { lines: Pt[][]; handles: Pt[] } | null) {
+    this.warp = o;
+    this.drawWarpLayer();
+  }
+  private drawWarpLayer() {
+    const g = this.warpLayer;
+    g.clear();
+    if (!this.warp) return;
+    const z = this.cam.zoom;
+    for (const l of this.warp.lines) {
+      if (l.length < 2) continue;
+      g.moveTo(l[0].x, l[0].y);
+      for (let i = 1; i < l.length; i++) g.lineTo(l[i].x, l[i].y);
+    }
+    g.stroke({ width: 1.25 / z, color: 0x7b61ff, alpha: 0.9 });
+    const r = 6 / z;
+    for (const h of this.warp.handles) g.rect(h.x - r, h.y - r, r * 2, r * 2);
+    g.fill({ color: 0xffffff });
+    for (const h of this.warp.handles) g.rect(h.x - r, h.y - r, r * 2, r * 2);
+    g.stroke({ width: 1.5 / z, color: 0x7b61ff });
   }
 
   /** Réguas da página (0.22): `active` realça uma; `snap` = encaixe geral ligado (desligado = cinza). */
@@ -906,7 +932,7 @@ export class Renderer {
     if (width < 1 || height < 1 || cv.width < 1) return;
     // fotografa tudo menos o que muda durante o traço: desenha o quadro normal NA TELA e copia os pixels dela para um
     // canvas 2D (cópia exata — renderizar numa textura à parte dava um antisserrilhado um pouco diferente e a página "piscava")
-    const live = [this.live, this.liveInk, this.liveCopies, this.selLayer, this.overlay, this.laserLayer];
+    const live = [this.live, this.liveInk, this.liveCopies, this.warpLayer, this.selLayer, this.overlay, this.laserLayer];
     const was = live.map((c) => c.visible);
     live.forEach((c) => (c.visible = false));
     try {

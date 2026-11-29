@@ -47,6 +47,7 @@ import { zSelection } from "./LayersPanel";
 import { copyWithMark, pasteFromButton } from "./clipboard";
 import { insertBlock } from "./BlockGallery";
 import { clearRulers } from "./rulerActions";
+import { startWarp } from "./warpActions";
 import { useTextDocGallery } from "./TextDocGallery";
 import { addTextToCurrent, isTextDoc, useTextView } from "./textDocActions";
 import { RULER_KINDS } from "../core/rulers";
@@ -143,7 +144,7 @@ const TOOLS: [ToolId, string, string[]][] = [
   ["ellipse", "Elipse", ["O", "4"]], ["arrow", "Seta", ["A", "5"]], ["line", "Linha", ["6"]], ["mindmap", "Mapa mental", ["M"]],
   ["frame", "Quadro", ["F"]], ["vertex", "Vértice (grafo)", ["N"]], ["edge", "Aresta (grafo)", ["G"]], ["laser", "Ponteiro laser", ["Z"]],
   ["laserpen", "Caneta laser", ["Shift+Z"]], ["tape", "Fita (esconder)", ["U"]],
-  ["ruler", "Réguas", ["Shift+L"]],
+  ["ruler", "Réguas", ["Shift+L"]], ["liquify", "Liquify", ["Shift+W"]],
 ];
 
 function buildCommands(): Command[] {
@@ -281,6 +282,8 @@ function buildCommands(): Command[] {
     { id: "layer.mergeDown", cat: "Camada", label: "Mesclar com a de baixo", keys: ["Ctrl+E"], run: L.mergeActiveDown },
     { id: "layer.mergeVisible", cat: "Camada", label: "Mesclar visíveis", keys: ["Ctrl+Alt+Shift+E"], run: L.mergeAllVisible },
     { id: "layer.flatten", cat: "Camada", label: "Achatar imagem", run: L.flattenImage },
+    { id: "obj.warp", cat: "Objeto", label: "Deformar (perspectiva, distorcer, malha)…", keys: ["Ctrl+Alt+D"], keywords: "transformar perspectiva malha distorcer mesh warp", run: () => startWarp() },
+    { id: "obj.warpMesh", cat: "Objeto", label: "Deformar com malha…", keys: [], keywords: "mesh malha dobrar", run: () => startWarp("mesh") },
     { id: "layer.folder", cat: "Camada", label: "Nova pasta com a camada ativa", keys: [], keywords: "grupo pasta camadas", run: () => L.folderFromActive() },
     { id: "layer.mask", cat: "Camada", label: "Adicionar máscara de camada", keys: [], keywords: "mascara esconder", run: () => L.addMask() },
     { id: "layer.alphaLock", cat: "Camada", label: "Travar transparência", keys: ["Alt+Shift+L"], keywords: "preservar transparencia alpha bloquear", checked: () => !!activeLayerOf().alphaLock, run: () => L.toggleAlphaLock() },
@@ -524,7 +527,7 @@ const NOT_TOOL = ["tool.sizeUp", "tool.sizeDown", "tool.eraserMode", "tool.recog
 let hold: { tool: ToolId; brush: string; at: number; code: string } | null = null;
 let mod: { key: "Control" | "Alt"; timer: ReturnType<typeof setTimeout> | null; prev: ToolId | null; active: boolean } | null = null;
 const HOLD_MS = 350;
-const DRAWING: ToolId[] = ["pen", "eraser", "tape", "ruler", "rect", "ellipse", "diamond", "arrow", "line", "text", "laser", "laserpen", "mindmap", "frame", "vertex", "edge"];
+const DRAWING: ToolId[] = ["pen", "eraser", "tape", "ruler", "liquify", "rect", "ellipse", "diamond", "arrow", "line", "text", "laser", "laserpen", "mindmap", "frame", "vertex", "edge"];
 
 function cancelModHold() {
   if (mod && !mod.active && mod.timer) { clearTimeout(mod.timer); mod = null; }

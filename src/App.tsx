@@ -22,6 +22,7 @@ import { BlockInlineEditor } from "./components/BlockInlineEditor";
 import { PageEditor } from "./components/PageEditor";
 import { TextDocView } from "./components/TextDocView";
 import { TextDocGallery } from "./components/TextDocGallery";
+import { WarpBar } from "./components/WarpBar";
 import { BlockLibrary } from "./components/BlockGallery";
 import { EdgeLabelEditor } from "./components/EdgeLabelEditor";
 import { useTheme } from "./core/theme";
@@ -94,6 +95,7 @@ export default function App() {
       <EdgeLabelEditor />
       <TextEditor />
       <LabelEditor />
+      <WarpBar />
       <ContextBar />
       <CommandPalette />
       <Toast />

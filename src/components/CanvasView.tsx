@@ -36,10 +36,12 @@ import { useGroupCtx } from "../core/groupActions";
 import { wheelFlip } from "../core/pageView";
 import { StrokeGuide, beginGuide, makeRuler, rulerHandleAt, Ruler } from "../core/rulers";
 import { endRulerPreview, pageRulers, previewRulers, useRulerUI } from "./rulerActions";
+import { moveHandle, useWarp, warpLines } from "./warpActions";
+import { liquifyElement } from "../core/warp";
 import { makeEdge, makeVertex, nextVertexName, useEdgeLabel, useGraphTool, vertexAt } from "../core/graphEdit";
 
 interface Smoothed { x: number; y: number; p: number; t: number }
-type Mode = "ink" | "erase" | "shape" | "linear" | "select" | "text" | "frame" | "tape" | "laser" | "laserpen" | "graph" | "ruler";
+type Mode = "ink" | "erase" | "shape" | "linear" | "select" | "text" | "frame" | "tape" | "laser" | "laserpen" | "graph" | "ruler" | "warp" | "liquify";
 
 const isShapeTool = (t: string): t is ShapeType => (SHAPE_TYPES as string[]).includes(t);
 const isLinearTool = (t: string): t is LinearType => t === "line" || t === "arrow";
@@ -156,6 +158,10 @@ export function CanvasView() {
     let rulerBase: HirakuDoc | null = null;
     let rulerDrag: { kind: "new"; start: Pt; id: string; moved: boolean } | { kind: "handle"; id: string; h: "a" | "b" | "c" } | { kind: "move"; id: string; grab: Pt; orig: Ruler } | null = null;
     let guide: StrokeGuide | null = null;
+    // deformar (alça arrastada) e liquify (documento de antes + último ponto)
+    let warpIdx = -1;
+    let liqBase: HirakuDoc | null = null;
+    let liqLast: Pt | null = null;
     // ferramentas de grafo: arraste a partir de um vértice
     let graphFrom: NodeElement | null = null;
     let graphStart = { x: 0, y: 0 };
@@ -410,13 +416,14 @@ export function CanvasView() {
         // O texto em edição some do canvas (a <textarea> o substitui).
         useEdit.subscribe((s) => renderer.setHidden(s.session?.id ?? null)),
         useRulerUI.subscribe(() => syncRulers()),
+        useWarp.subscribe((w) => renderer.setWarpOverlay(w.active ? { lines: warpLines(), handles: w.handles } : null)),
         useTool.subscribe((s, prev) => {
           if (s.rulersSnap !== prev.rulersSnap || s.tool !== prev.tool) syncRulers();
           if (s.laserColor !== prev.laserColor || s.laserTrail !== prev.laserTrail || s.laserHold !== prev.laserHold) renderer.laserConfig({ color: s.laserColor, trail: s.laserTrail, hold: s.laserHold });
           if (s.tool === prev.tool) return;
           if (s.tool !== "laser") renderer.laserHide();
           commitText();
-          if (s.tool !== "eraser") renderer.hideEraserCursor();
+          if (s.tool !== "eraser" && s.tool !== "liquify") renderer.hideEraserCursor();
           // Trocar para uma ferramenta de desenho desfaz a seleção.
           if (s.tool !== "select" && s.tool !== "lasso") useSel.getState().clear();
         }),
@@ -437,6 +444,25 @@ export function CanvasView() {
               startHead: t.startHead, endHead: t.endHead, curved: t.curved,
             };
 
+            if (useWarp.getState().active) {
+              // deformar: só as alças respondem (aplicar/cancelar na barra ou Enter/Esc)
+              const cam = useView.getState().camera;
+              const P = screenToWorld(cam, s.x, s.y);
+              const tol = (s.pointerType === "mouse" ? 9 : 18) / cam.zoom;
+              const hs = useWarp.getState().handles;
+              let best = -1, bd = tol;
+              hs.forEach((h, i) => { const d = Math.hypot(h.x - P.x, h.y - P.y); if (d <= bd) { bd = d; best = i; } });
+              warpIdx = best;
+              mode = best >= 0 ? "warp" : "text";
+              return;
+            }
+            if (t.tool === "liquify" && !s.eraserTip) {
+              mode = "liquify";
+              liqBase = useDoc.getState().doc;
+              liqLast = screenToWorld(useView.getState().camera, s.x, s.y);
+              renderer.drawEraserCursor(s.x, s.y, t.liquifySize / 2);
+              return;
+            }
             if (t.picking) {
               mode = "text"; // sem movimento/fim: só pega a cor e acabou
               pickColorAt(s);
@@ -590,6 +616,40 @@ export function CanvasView() {
               bindHintUI(target && target.id !== graphFrom.id ? outlinePath(target) : null);
               return;
             }
+            if (mode === "warp") {
+              const s = samples[samples.length - 1];
+              let P = screenToWorld(useView.getState().camera, s.x, s.y);
+              const w = useWarp.getState();
+              // Shift: anda só na horizontal ou vertical
+              if (s.shift && w.handles[warpIdx]) { const h0 = w.handles[warpIdx]; P = Math.abs(P.x - h0.x) > Math.abs(P.y - h0.y) ? { x: P.x, y: h0.y } : { x: h0.x, y: P.y }; }
+              moveHandle(warpIdx, P);
+              return;
+            }
+            if (mode === "liquify" && liqBase) {
+              const t = useTool.getState();
+              const cam = useView.getState().camera;
+              const r = t.liquifySize / 2 / cam.zoom;
+              const page = selectActivePage(useDoc.getState());
+              const live = new Set(interactiveElements(page).map((e) => e.id));
+              let els = page.elements;
+              for (const smp of samples) {
+                const P = screenToWorld(cam, smp.x, smp.y);
+                const d = liqLast ? { x: P.x - liqLast.x, y: P.y - liqLast.y } : { x: 0, y: 0 };
+                liqLast = P;
+                let changed = false;
+                const next = els.map((e) => {
+                  if (!live.has(e.id)) return e;
+                  const n = liquifyElement(e, P, r, t.liquifyMode, t.liquifyStrength, d);
+                  if (n !== e) changed = true;
+                  return n;
+                });
+                if (changed) els = next;
+              }
+              if (els !== page.elements) useDoc.getState().previewElements(els);
+              const last = samples[samples.length - 1];
+              renderer.drawEraserCursor(last.x, last.y, t.liquifySize / 2);
+              return;
+            }
             if (mode === "ruler" && rulerDrag) {
               const s = samples[samples.length - 1];
               const cam = useView.getState().camera;
@@ -708,6 +768,12 @@ export function CanvasView() {
               useDoc.getState().addElements(added);
               useSel.getState().set([added[0].type === "node" ? added[0].id : from.id]);
               if (g.weighted) useEdgeLabel.getState().open(edge.id);
+              return;
+            }
+            if (mode === "warp") { warpIdx = -1; return; }
+            if (mode === "liquify") {
+              if (liqBase) useDoc.getState().endPreview(liqBase); // o gesto inteiro = um passo de desfazer
+              liqBase = null; liqLast = null;
               return;
             }
             if (mode === "ruler") {
@@ -844,6 +910,8 @@ export function CanvasView() {
             if (mode === "text") return;
             if (mode === "graph") { renderer.previewElement(null); graphFrom = null; selectCtl.refresh(); return; }
             if (mode === "ruler") { if (rulerBase) useDoc.getState().cancelPreview(rulerBase); rulerBase = null; rulerDrag = null; return; }
+            if (mode === "warp") { warpIdx = -1; return; }
+            if (mode === "liquify") { if (liqBase) useDoc.getState().cancelPreview(liqBase); liqBase = null; liqLast = null; return; }
             if (mode === "laser") { renderer.laserEnd(); return; }
             if (mode === "laserpen") { renderer.laserPenEnd(); return; }
             if (mode === "select") {
@@ -900,6 +968,7 @@ export function CanvasView() {
           hover(s) {
             const t = useTool.getState();
             if (t.tool === "eraser" || s.eraserTip) renderer.drawEraserCursor(s.x, s.y, t.eraserSize / 2);
+            else if (t.tool === "liquify" && s.pointerType !== "touch") renderer.drawEraserCursor(s.x, s.y, t.liquifySize / 2);
             else if (t.tool === "pen" && !t.picking && useTheme.getState().brushCursor && s.pointerType !== "touch") {
               const b = getBrush(t.brush);
               renderer.drawBrushCursor(s.x, s.y, (t.width * b.size * useView.getState().camera.zoom) / 2, t.color);

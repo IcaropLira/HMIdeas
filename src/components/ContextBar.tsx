@@ -1,5 +1,6 @@
 // Barra contextual flutuante: aparece junto da seleção (e só quando há seleção), com as ações daquele caso:
 // um objeto, vários objetos ou um grupo. Some enquanto se arrasta, para não atrapalhar.
+import { useWarp } from "./warpActions";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { selectActivePage, useDoc, useSel, useTool, useView } from "../core/store";
 import { useUI } from "../core/ui";
@@ -93,7 +94,8 @@ export function ContextBar() {
     return () => document.removeEventListener("pointerdown", off, true);
   }, [pop]);
 
-  if (!ids.length || busy || editing || pageEditing || home || (tool !== "select" && tool !== "lasso")) return null;
+  const warping = useWarp((w) => w.active);
+  if (!ids.length || busy || editing || pageEditing || home || warping || (tool !== "select" && tool !== "lasso")) return null;
   const b = selectionBox();
   if (!b) return null;
   const grp = selectedGroup();
@@ -189,6 +191,7 @@ export function ContextBar() {
               <MenuItem cmd="edit.cut" label="Recortar" />
               <MenuItem cmd="obj.hide" label="Ocultar" />
               <MenuItem cmd="edit.selectSame" label="Selecionar do mesmo tipo" />
+              <MenuItem cmd="obj.warp" label="Deformar…" />
               <MenuItem cmd="obj.frame" label="Envolver em quadro" />
               {els.length > 1 && <MenuItem cmd="obj.connect" label="Ligar com seta" />}
               <MenuItem cmd="panel.props" label="Propriedades" />

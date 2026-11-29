@@ -6,14 +6,14 @@ import { StabilizerState, makeStabilizer } from "../core/engine";
 import { panBy, screenToWorld, zoomAt } from "../core/camera";
 import { elementHit } from "../core/geometry";
 import { bindableAt, clearBindingsTo, makeBinding, solveArrow } from "../core/binding";
-import { eraseStep } from "../core/erase";
+import { eraseStep, eraseToIntersection } from "../core/erase";
 import { isScribble, passes, scribbleTargets } from "../core/handwriting";
 import { blockAt } from "../core/blockElement";
 import { recognize } from "../core/recognize";
 import { makeLinear, snapAngle } from "../core/linear";
-import { ArrowBinding, ArrowHead, HirakuDoc, HirakuElement, InkPoint, LinearElement, LinearType, NodeElement, SHAPE_TYPES, ShapeElement, ShapeType, TextElement, newId } from "../core/model";
+import { ArrowBinding, ArrowHead, HirakuDoc, HirakuElement, InkPoint, LinearElement, LinearType, NodeElement, SHAPE_TYPES, ShapeElement, ShapeType, StrokeElement, TextElement, newId } from "../core/model";
 import { Box, Pt, boxFromDrag, makeShape, outlinePath } from "../core/shapes";
-import { activeEngineCfg, selectActivePage, useDoc, useSel, useTool, useView } from "../core/store";
+import { EraserMode, activeEngineCfg, selectActivePage, useDoc, useSel, useTool, useView } from "../core/store";
 import { beginEditText, beginNewText, commitText, useEdit } from "../core/textEdit";
 import { InputController, Sample } from "../input/InputController";
 import { Renderer } from "../render/Renderer";
@@ -27,7 +27,7 @@ import { EmbedLayer } from "./EmbedLayer";
 import { clampScroll, scrollLayout } from "../core/embed";
 import { useEmbedView } from "../core/embedView";
 import { useAlgo } from "../core/algoView";
-import { interactiveElements, layerIdOf } from "../core/layers";
+import { activeLayerId, interactiveElements, isEraseStroke, layerIdOf } from "../core/layers";
 import { hiddenIds } from "../core/groups";
 import { loadFonts } from "../core/text";
 import { useGroupCtx } from "../core/groupActions";
@@ -110,9 +110,13 @@ export function CanvasView() {
       startHead: "none" as ArrowHead, endHead: "arrow" as ArrowHead, curved: false,
     };
     let erased = new Set<string>();
+    /** Traços já cortados neste gesto de "apagar até a interseção" (cada um uma vez por passada). */
+    let cutDone = new Set<string>();
     let lastErase: Pt | null = null;
     // borracha de pixel: documento de antes do gesto (um único passo de desfazer) e lista em andamento
-    let eraseMode: "stroke" | "pixel" = "stroke";
+    let eraseMode: EraserMode = "stroke";
+    /** Traço ao vivo é uma borracha de pincel (0.20): apaga dentro da camada ativa. */
+    let eraserInk = false;
     let eraseBase: HirakuDoc | null = null;
     let eraseEls: HirakuElement[] | null = null;
     let shapeType: ShapeType = "rect";
@@ -196,12 +200,27 @@ export function CanvasView() {
 
     /** Estilo da tinta: a largura guardada no traço já inclui o multiplicador do brush; opacidade = brush × usuário. */
     const inkStyle = (): InkStyle => {
+      if (eraserInk) return eraserStyle();
       const b = getBrush(style.brush);
       return {
         color: style.color, width: style.width * b.size, sens: style.sens,
         taper: b.taper ?? style.taper, // já resolvido: o traço guarda o afilamento efetivo
         brush: b.id, opacity: b.opacity * style.opacity, dyn: brushDyn(b, activeEngineCfg()),
       };
+    };
+
+    /** Borracha de pincel: o traço apaga (blend "erase") com a ponta do pincel escolhido, ou uma goma macia. */
+    const eraserStyle = (): InkStyle => {
+      const t = useTool.getState();
+      const z = useView.getState().camera.zoom;
+      const cfg = activeEngineCfg();
+      const soft = eraseMode === "soft";
+      const b = getBrush(soft ? "airbrush" : t.eraserBrush);
+      const base = brushDyn(b, { ...cfg, render: "dab" });
+      const dyn = soft
+        ? { ...base, thinning: t.eraserPressure ? 0.4 : 0, minSize: 0.6, render: "dab" as const, tip: { ...base.tip!, hardness: 0, flow: 0.3, spacing: 0.06, image: undefined }, pressureOpacity: t.eraserPressure ? 0.5 : 0, texture: undefined, erase: true }
+        : { ...base, thinning: t.eraserPressure ? Math.max(base.thinning, 0.5) : 0, erase: true };
+      return { color: "#000000", width: t.eraserSize / z, sens: t.eraserPressure ? 0.6 : 0, taper: 0, brush: b.id, opacity: Math.max(0.05, t.eraserStrength), dyn };
     };
 
     /** Conta-gotas: pega a cor do elemento mais acima sob o toque (ou a do papel, se não houver nenhum). */
@@ -244,13 +263,33 @@ export function CanvasView() {
       const from = lastErase ?? to;
       // Interpola entre amostras: arrastar rápido não "pula" elementos.
       const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / (r * 0.5)));
-      if (eraseMode === "pixel") {
+      if (eraseMode === "intersect") {
+        // apagar até a interseção: cada traço tocado perde o trecho entre os cruzamentos mais próximos
+        const pg = selectActivePage(useDoc.getState());
+        let els = eraseEls ?? pg.elements;
+        const blocked = new Set(pg.layers.filter((l) => !l.visible || l.locked).map((l) => l.id));
+        const strokes = els.filter((e): e is StrokeElement => e.type === "stroke" && !e.dyn?.erase && !blocked.has(layerIdOf(pg, e)));
+        let changed = false;
+        for (let i = 1; i <= steps; i++) {
+          const x = from.x + ((to.x - from.x) * i) / steps, y = from.y + ((to.y - from.y) * i) / steps;
+          for (const st of strokes) {
+            if (cutDone.has(st.id)) continue;
+            const res = eraseToIntersection(st, x, y, r, strokes);
+            if (!res) continue;
+            cutDone.add(st.id);
+            for (const p of res) cutDone.add(p.id);
+            const idx = els.findIndex((e) => e.id === st.id);
+            if (idx >= 0) { els = [...els.slice(0, idx), ...res, ...els.slice(idx + 1)]; changed = true; }
+          }
+        }
+        if (changed) { eraseEls = els; useDoc.getState().previewElements(els); }
+      } else if (eraseMode === "pixel") {
         const pg = selectActivePage(useDoc.getState());
         const base = eraseEls ?? pg.elements;
         // camadas ocultas/travadas ficam intactas (os pedaços de um traço cortado herdam a camada do original)
         const blocked = new Set(pg.layers.filter((l) => !l.visible || l.locked).map((l) => l.id));
         const ef = useTool.getState().eraserFilter;
-        const keep = blocked.size || ef.length ? (e: HirakuElement) => blocked.has(layerIdOf(pg, e)) || !passes(e, ef) : undefined;
+        const keep = (e: HirakuElement) => isEraseStroke(e) || blocked.has(layerIdOf(pg, e)) || (ef.length > 0 && !passes(e, ef));
         let els = base;
         const gone = new Set<string>();
         for (let i = 1; i <= steps; i++) {
@@ -368,9 +407,10 @@ export function CanvasView() {
             if (t.picking) {
               mode = "text"; // sem movimento/fim: só pega a cor e acabou
               pickColorAt(s);
-            } else if (s.eraserTip || t.tool === "eraser") {
+            } else if ((s.eraserTip || t.tool === "eraser") && t.eraserMode !== "brush" && t.eraserMode !== "soft") {
               mode = "erase";
               erased = new Set();
+              cutDone = new Set();
               lastErase = null;
               eraseMode = t.eraserMode;
               eraseBase = useDoc.getState().doc;
@@ -457,13 +497,16 @@ export function CanvasView() {
               shapeBox = null;
             } else {
               mode = "ink";
+              eraserInk = s.eraserTip || t.tool === "eraser";
+              if (eraserInk) eraseMode = t.eraserMode;
               startFilters(s);
               raw = { x: s.x, y: s.y, p: s.pressure, t: s.time };
               points = [worldPoint(s.x, s.y, s.pressure)];
-              renderer.beginLive(inkStyle());
+              const pg0 = selectActivePage(useDoc.getState());
+              renderer.beginLive(inkStyle(), activeLayerId(pg0));
               renderer.updateLive(points);
               holdAt = null;
-              armHold(s.x, s.y);
+              if (!eraserInk) armHold(s.x, s.y);
             }
           },
 
@@ -539,7 +582,8 @@ export function CanvasView() {
                 }
               }
             }
-            if (added) { const last = samples[samples.length - 1]; armHold(last.x, last.y); }
+            if (added && !eraserInk) { const last = samples[samples.length - 1]; armHold(last.x, last.y); }
+            if (eraserInk) { const last = samples[samples.length - 1]; renderer.drawEraserCursor(last.x, last.y, useTool.getState().eraserSize / 2); }
             if (added || predicted?.length) {
               // Previsão da caneta: só o traço ao vivo a enxerga (nunca entra em `points`).
               const ahead = predicted?.length ? predicted.map((q) => worldPoint(q.x, q.y, smP)) : undefined;
@@ -583,7 +627,7 @@ export function CanvasView() {
               return;
             }
             if (mode === "erase") {
-              if (eraseMode === "pixel") {
+              if (eraseMode === "pixel" || eraseMode === "intersect") {
                 if (eraseBase) useDoc.getState().endPreview(eraseBase); // um único passo de desfazer
               } else {
                 useDoc.getState().removeElements([...erased]);
@@ -649,7 +693,7 @@ export function CanvasView() {
             clearTimeout(holdTimer); holdTimer = undefined; holdShape = null; holdAt = null;
             if (held) renderer.previewElement(null);
             // rabisco em vai-e-vem por cima de algo = apagar
-            if (!held && useTool.getState().scribbleErase && isScribble(points)) {
+            if (!held && !eraserInk && useTool.getState().scribbleErase && isScribble(points)) {
               const cam = useView.getState().camera;
               const targets = scribbleTargets(points, interactiveElements(selectActivePage(useDoc.getState())), Math.max(style.width, 6 / cam.zoom));
               if (targets.length) {
@@ -660,7 +704,7 @@ export function CanvasView() {
                 return;
               }
             }
-            const shaped = held ?? (points.length > 3 && useTool.getState().recognize ? recognizedElements(points, style) : null);
+            const shaped = held ?? (!eraserInk && points.length > 3 && useTool.getState().recognize ? recognizedElements(points, style) : null);
             if (shaped) {
               useDoc.getState().addElements(shaped);
             } else if (points.length) {
@@ -681,6 +725,7 @@ export function CanvasView() {
             // Primeiro grava no documento (o sync desenha o traço final), depois limpa o ao vivo.
             renderer.endLive();
             points = [];
+            eraserInk = false;
           },
 
           drawCancel() {
@@ -693,7 +738,7 @@ export function CanvasView() {
               return;
             }
             if (mode === "erase") {
-              if (eraseMode === "pixel" && eraseBase) useDoc.getState().cancelPreview(eraseBase);
+              if ((eraseMode === "pixel" || eraseMode === "intersect") && eraseBase) useDoc.getState().cancelPreview(eraseBase);
               erased = new Set();
               lastErase = null;
               eraseBase = null;
@@ -708,6 +753,7 @@ export function CanvasView() {
               clearHold(); holdAt = null;
               renderer.endLive();
               points = [];
+              eraserInk = false;
             }
           },
 

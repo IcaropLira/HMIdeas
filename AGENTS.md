@@ -121,6 +121,9 @@ HM Ideas é um app próprio de quadro branco + caderno de anotações com caneta
 - [ ] 0.19.2: medir no Android/iPad a latência da caneta e o custo da foto da página ao encostar a caneta (`freeze`)
 - [ ] Próximos da lista Photoshop/CSP: grupos de camadas (pastas), máscaras de camada, travas parciais (posição/transparência), estilos de camada,
   camadas de ajuste/preenchimento, liquify/deformar, seleções avançadas, filtros, réguas/simetria/perspectiva, ferramentas vetoriais, retoque
+- [x] 0.20 (Pincéis do Clip Studio + borracha): leitor de .sut (SQLite/tar próprios), 8 pincéis embutidos, ponta de imagem, spray,
+  giro aleatório, variação de cor, textura de papel; borracha de pincel (apaga na camada), goma suave, apagar até a interseção
+- [ ] 0.20: aquarela/mistura de cor e pincel duplo do CSP; textura nas miniaturas/exportação (hoje saem lisas); ponta de imagem no SVG exportado
 - [ ] M3: **Reconhecimento de formas, escrita→texto, busca em manuscrito**, templates, adesivos, áudio
 
 ## Brushes (pincéis)
@@ -602,3 +605,24 @@ O dono NÃO baixa zip a cada mudança. Ele aplica **patches** com `npm run patch
   (`needsBackBuffer`).
 - `StatusBar`: as coordenadas do cursor são escritas direto no DOM (`CursorCoords`) e não atualizam com botão apertado.
 - Medição (Chrome com SwiftShader, 500 traços na página): antes ~1 quadro a cada 33 ms e o teste não terminava em 2 min; agora ~16,7 ms.
+
+### Pincéis do Clip Studio e borracha nova (0.20)
+- `core/sqlite.ts` (puro): leitor SQLite mínimo (cabeçalho, b-tree de tabela, overflow, registros; `rows(tabela)` com o INTEGER PRIMARY KEY
+  vindo do rowid) e `readTar`. `core/sutBrush.ts`: `.sut` → `OutlineBrush` de carimbos (tamanho/espaçamento/dureza/fluxo/espessura/ângulo,
+  efeitos de pressão pelos blobs "Effector" — flag 0x10 = pressão, 0x80 = aleatório, mínimo em %), spray, giro aleatório, variação de cor,
+  textura. As imagens vêm do material embutido (tar com `thumbnail/thumbnail.png`; o `.layer` original é cifrado). Caminhos dos materiais
+  ficam em UTF-16LE nos blobs (`materialPaths`). Escala: `size` = px do CSP ÷ 24 (telas do CSP são ~5000 px).
+- `DabTip` ganhou `image`, `rotRandom`, `scatter`/`count` (spray), `hueJ`/`satJ`/`valJ`; `StrokeDyn` ganhou `texture` e `erase`. Tudo opcional.
+- **Recursos** (`core/assets.ts`): `HirakuDoc.assets` (id → data URL de imagem) + registro em memória. O `commit` do store embute os recursos
+  que páginas alteradas usam (`withAssets`, custo linear só nas páginas mudadas); `loadDoc` registra os do arquivo. Ids `csp:`/`sut:`.
+- Render: `render/tipMask.ts` (canvas, sem Pixi) converte a imagem em branco + alfa (ponta: escuro pinta; textura: claro apaga);
+  `render/assetTextures.ts` cacheia as texturas e avisa (`onTextureReady` → `Renderer.repaintPendingInk`). `InkNode`: partícula com a ponta de
+  imagem (lado maior = diâmetro), cor por carimbo, textura = `TilingSprite` em coordenadas do mundo com `blendMode: "erase"` dentro do traço
+  isolado (filtro). TilingSprite NÃO serve de máscara de alfa no Pixi 8 (vira stencil retangular) — por isso o "erase".
+- 8 pincéis embutidos (`src/assets/csp/brushes.json` + PNGs, gerados dos .sut do dono; `components/cspBrushes.ts`, `registerNativeBrush`).
+  Importar `.sut` pelo painel de pincéis (`importSutFiles`); imagens dos pincéis do usuário em `hm-ideas:brush-assets-v1`.
+- **Borracha**: modos `stroke`, `pixel`, `brush` (traço com `dyn.erase`: blend "erase" com a ponta do pincel escolhido), `soft` (goma suave:
+  ponta macia) e `intersect` (`eraseToIntersection`: apaga entre os cruzamentos mais próximos com outros traços). Traço-borracha só afeta o
+  que está EMBAIXO dele na mesma camada: a camada que tem algum fica isolada com filtro (`Renderer.isolate`); ao vivo o traço entra na camada
+  (sem congelar a página). Não é selecionável (`interactiveElements`/`isEraseStroke`); SVG usa máscaras encadeadas (`withErase`); miniatura
+  pinta com a cor da folha. Tamanho da borracha até 300 px; Shift+E percorre os modos.

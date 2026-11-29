@@ -9,6 +9,7 @@ import { useUI } from "../core/ui";
 import { BrushPreview } from "./BrushPreview";
 import { EnginePicker } from "./EnginePicker";
 import { DEFAULT_TIP, DabTip } from "../core/engine";
+import { importSutFiles } from "./cspBrushes";
 
 function downloadPreset(filename: string, content: string) {
   const url = URL.createObjectURL(new Blob([content], { type: "application/json;charset=utf-8" }));
@@ -77,8 +78,18 @@ export function BrushPanel() {
     bump();
   };
 
-  const importFile = async (file?: File) => {
+  const importFile = async (files: File[]) => {
+    const file = files[0];
     if (!file) return;
+    const suts = files.filter((f) => /\.sut$/i.test(f.name));
+    if (suts.length) {
+      const r = await importSutFiles(suts);
+      bump();
+      if (r.brushes[0]) { t.setBrush(r.brushes[0].id); t.setTool("pen"); }
+      const msg = r.brushes.length ? `Importado${r.brushes.length === 1 ? "" : "s"} do Clip Studio: ${r.brushes.map((b) => b.label).join(", ")}.` : "Nenhum pincel importado.";
+      useUI.getState().showToast(r.notes.length ? `${msg} Avisos: ${r.notes.join("; ")}.` : msg);
+      return;
+    }
     try {
       const incoming = parseBrushPack(await file.text());
       const added = importBrushes(incoming, listBrushes());
@@ -100,8 +111,11 @@ export function BrushPanel() {
   return (
     <div className="panel brushpanel" role="dialog" aria-label="Pincéis">
       <EnginePicker />
-      <div className="brushes" role="radiogroup" aria-label="Pincel">
-        {brushes.map((b) => (
+      {groupBrushes(brushes).map(([group, list]) => (
+      <div key={group} className="brush-group">
+      {group && <h4 className="brush-group-title">{group}</h4>}
+      <div className="brushes" role="radiogroup" aria-label={group || "Pincel"}>
+        {list.map((b) => (
           <button
             key={b.id}
             role="radio"
@@ -118,6 +132,8 @@ export function BrushPanel() {
           </button>
         ))}
       </div>
+      </div>
+      ))}
       <label className="slider">
         <span>Opacidade</span>
         <input type="range" min={0.1} max={1} step={0.05} value={t.opacity} onChange={(e) => t.set({ opacity: +e.target.value })} />
@@ -177,6 +193,13 @@ export function BrushPanel() {
                 <Slider label="Variação de tamanho" value={tip.jitter} min={0} max={1} step={0.05} onChange={(v) => patchTip({ jitter: v })} />
                 <Slider label="Pressão → opacidade" value={current.pressureOpacity ?? 0} min={0} max={1} step={0.05} onChange={(v) => patch({ pressureOpacity: v })} />
                 <div className="row"><button className={tip.follow ? "chip on" : "chip"} aria-pressed={tip.follow} onClick={() => patchTip({ follow: !tip.follow })}>Ponta gira com o traço</button></div>
+                <Slider label="Giro aleatório" value={tip.rotRandom ?? 0} min={0} max={1} step={0.05} onChange={(v) => patchTip({ rotRandom: v })} />
+                <Slider label="Spray (espalhar)" value={tip.scatter ?? 0} min={0} max={6} step={0.1} fmt={(v) => (v ? `${v.toFixed(1)}×` : "não")} onChange={(v) => patchTip({ scatter: v })} hint="Carimbos espalhados em volta do caminho" />
+                {(tip.scatter ?? 0) > 0 && <Slider label="Carimbos por passo" value={tip.count ?? 1} min={1} max={12} step={1} fmt={(v) => `${v}`} onChange={(v) => patchTip({ count: v })} />}
+                <Slider label="Variação de matiz" value={tip.hueJ ?? 0} min={0} max={1} step={0.02} onChange={(v) => patchTip({ hueJ: v })} />
+                <Slider label="Variação de saturação" value={tip.satJ ?? 0} min={0} max={1} step={0.02} onChange={(v) => patchTip({ satJ: v })} />
+                <Slider label="Variação de brilho" value={tip.valJ ?? 0} min={0} max={1} step={0.02} onChange={(v) => patchTip({ valJ: v })} />
+                {current.texture && <Slider label="Escala da textura" value={current.texture.scale} min={0.2} max={6} step={0.1} fmt={(v) => `${v.toFixed(1)}×`} onChange={(v) => patch({ texture: { ...current.texture!, scale: v } })} />}
               </>
             )}
             <Slider label="Opacidade do pincel" value={current.opacity} min={0.05} max={1} step={0.05} onChange={(v) => patch({ opacity: v })} />
@@ -201,12 +224,23 @@ export function BrushPanel() {
       </details>
 
       <div className="brush-actions">
-        <button className="chip" type="button" onClick={() => fileRef.current?.click()}>Importar preset</button>
+        <button className="chip" type="button" onClick={() => fileRef.current?.click()} title="Pincéis do Clip Studio (.sut) ou presets do HM Ideas (.json)">Importar pincel (.sut / .json)</button>
         <button className="chip" type="button" onClick={() => downloadPreset(`${current.id}.hbrush.json`, serializeBrushPreset(current))}>Exportar selecionado</button>
         {custom.length > 0 && <button className="chip" type="button" onClick={() => downloadPreset("hmideas-brushes.json", serializeBrushPack(custom))}>Exportar meus pincéis ({custom.length})</button>}
-        <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => { void importFile(e.target.files?.[0]); e.currentTarget.value = ""; }} />
+        <input ref={fileRef} type="file" accept=".json,application/json,.sut" multiple hidden onChange={(e) => { void importFile([...(e.target.files ?? [])]); e.currentTarget.value = ""; }} />
       </div>
-      <p className="hint">Formato portátil: HMIdeas Brush v1 (.json). Arquivos nativos .kpp, .abr e .sut ainda precisam de conversor próprio; renomeá-los para .json não funciona.</p>
+      <p className="hint">Abre pincéis do Clip Studio (.sut: ponta de imagem, spray, giro, variação de cor e textura; aquarela e pincel duplo ficam de fora) e presets HMIdeas Brush v1 (.json). .kpp e .abr ainda não.</p>
     </div>
   );
+}
+
+/** Pincéis por grupo, na ordem em que aparecem (sem grupo = primeiro, sem título). */
+function groupBrushes(list: Brush[]): [string, Brush[]][] {
+  const out = new Map<string, Brush[]>();
+  for (const b of list) {
+    const g = b.group ?? "";
+    if (!out.has(g)) out.set(g, []);
+    out.get(g)!.push(b);
+  }
+  return [...out.entries()];
 }

@@ -46,6 +46,12 @@ export interface OutlineBrush {
   tip?: Partial<DabTip>;
   /** Pressão → opacidade (pincéis de pintura). */
   pressureOpacity?: number;
+  /** Textura de papel no traço (0.20; pincéis do Clip Studio). */
+  texture?: { id: string; scale: number; density: number };
+  /** Espessura sugerida ao escolher o pincel (px). */
+  defaultWidth?: number;
+  /** Categoria no painel (0.20): pincéis do Clip Studio ficam juntos. */
+  group?: string;
 }
 
 export type Brush = OutlineBrush;
@@ -77,6 +83,7 @@ export const brushDyn = (b: Brush, cfg?: EngineCfg): StrokeDyn => {
     smoothing: cfg.postSmooth >= 0.45 ? Math.max(b.smoothing, cfg.postSmooth) : cfg.postSmooth,
     curve: cfg.curve, rampIn: cfg.rampIn, speedSize: cfg.speedSize, render,
     ...(render === "dab" ? { tip: cleanTip(b.tip ?? {}, { ...DEFAULT_TIP, roundness: b.round ? 1 : 0.35, follow: !b.round }), pressureOpacity: Math.max(b.pressureOpacity ?? 0, cfg.pressureOpacity) } : {}),
+    ...(b.texture ? { texture: { ...b.texture } } : {}),
   };
 };
 
@@ -156,8 +163,14 @@ const OUTLINE: OutlineBrush[] = [
 ];
 
 /** Ids dos brushes nativos (não podem ser removidos nem substituídos por importação). */
-export const NATIVE_BRUSH_IDS: readonly string[] = OUTLINE.map((b) => b.id);
+export const NATIVE_BRUSH_IDS: string[] = OUTLINE.map((b) => b.id);
 export const isNativeBrush = (id: string): boolean => NATIVE_BRUSH_IDS.includes(id);
+
+/** Pincéis que vêm com o app além dos de código (0.20: pincéis do Clip Studio embutidos). Não podem ser apagados. */
+export function registerNativeBrush(b: Brush) {
+  registerBrush(b);
+  if (!NATIVE_BRUSH_IDS.includes(b.id)) NATIVE_BRUSH_IDS.push(b.id);
+}
 
 const registry = new Map<string, Brush>(OUTLINE.map((b) => [b.id, b]));
 /** Ordem de exibição no painel. */
@@ -177,7 +190,7 @@ export function registerBrush(b: Brush) {
 }
 
 export function unregisterBrush(id: string) {
-  if (OUTLINE.some((b) => b.id === id)) return; // os nativos não saem
+  if (NATIVE_BRUSH_IDS.includes(id)) return; // os nativos não saem
   registry.delete(id);
   order = order.filter((x) => x !== id);
 }

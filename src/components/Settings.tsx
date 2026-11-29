@@ -1,3 +1,4 @@
+import { ERASER_MODES } from "../core/store";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { START_HOME_KEY } from "./NotebookManager";
 import { Icon } from "./Icon";
@@ -141,7 +142,7 @@ export function Settings() {
         <Toggle on={t.fingerDraws} onChange={(v) => t.set({ fingerDraws: v })} label="Desenhar com o dedo" hint="Desligado, o dedo só move a tela (estilo GoodNotes)." />
         <Toggle on={t.recognize} onChange={(v) => t.set({ recognize: v })} label="Reconhecer formas" hint="O traço da caneta vira linha, retângulo, círculo, losango ou triângulo perfeitos." />
         <h3>Borracha</h3>
-        <Chips label="Modo da borracha" value={t.eraserMode} options={[["stroke", "Traço inteiro"], ["pixel", "Pixel"]]} onChange={(v) => t.set({ eraserMode: v })} />
+        <Chips label="Modo da borracha" value={t.eraserMode} options={ERASER_MODES.map(([v, l]) => [v, l] as [typeof v, string])} onChange={(v) => t.set({ eraserMode: v })} />
         <Toggle on={t.eraserPressure} onChange={(v) => t.set({ eraserPressure: v })} label="Pressão muda o tamanho da borracha" />
         <h3>Laço</h3>
         <Chips label="O que o laço seleciona" value={t.lassoMode} options={[["inside", "Só dentro"], ["touch", "Tocando"]]} onChange={(v) => t.set({ lassoMode: v })} />

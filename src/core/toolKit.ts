@@ -11,7 +11,7 @@ type ToolSettings = Partial<Omit<ReturnType<typeof useTool.getState>, "setTool" 
 /** Ajustes que cada família de ferramenta guarda num preset / no histórico de ajustes. */
 const KEYS: Record<string, (keyof ToolSettings)[]> = {
   pen: ["brush", "color", "width", "opacity", "smoothing", "pressureSens", "taper", "recognize"],
-  eraser: ["eraserMode", "eraserSize", "eraserPressure"],
+  eraser: ["eraserMode", "eraserSize", "eraserPressure", "eraserBrush", "eraserStrength"],
   shape: ["color", "width", "lineStyle", "fill", "rounded"],
   line: ["color", "width", "lineStyle", "startHead", "endHead", "curved"],
   text: ["fontFamily", "fontSize", "textAlign", "textFx", "color"],

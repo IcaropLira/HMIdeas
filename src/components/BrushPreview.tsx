@@ -1,6 +1,7 @@
 // Pré-visualização de um brush: uma onda com pressão subindo e descendo, desenhada com a MESMA malha
 // do traço de verdade (buildStrokeMesh), então reflete cor, pressão e afilamento atuais.
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { maskDataUrl } from "../render/tipMask";
 import { Brush, brushDyn } from "../core/brushes";
 import { InkPoint } from "../core/model";
 import { buildStrokeDabs, buildStrokeMesh, meshToSvgPath } from "../core/strokeMesh";
@@ -36,6 +37,28 @@ export function BrushPreview({ brush, color, width, sens, taper, opacity, cfg }:
     return { d: mesh ? meshToSvgPath(mesh) : "", dabs: null, soft: false };
   }, [brush, color, width, sens, taper, opacity, cfg]);
   const gid = `bp-${brush.id}`;
+  const img = brush.tip?.image;
+  const [mask, setMask] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setMask(null);
+    if (img) void maskDataUrl(img, "tip").then((u) => { if (alive) setMask(u); });
+    return () => { alive = false; };
+  }, [img]);
+  if (dabs && mask) {
+    // ponta de imagem: cada carimbo é um retângulo da cor recortado pela imagem (máscara de alfa)
+    const list = dabs.filter((_, i) => i % Math.max(1, Math.floor(dabs.length / 120)) === 0);
+    const boost = dabs.length > 120 ? Math.max(1, dabs.length / 120) * 0.7 : 1;
+    return (
+      <svg className="bprev" viewBox={`0 0 ${PREVIEW_W} ${PREVIEW_H}`} aria-hidden="true">
+        <defs><mask id={gid} maskContentUnits="objectBoundingBox" style={{ maskType: "alpha" }}><image href={mask} x="0" y="0" width="1" height="1" preserveAspectRatio="xMidYMid meet" /></mask></defs>
+        {list.map((q, i) => (
+          <rect key={i} x={q.x - q.r} y={q.y - q.r} width={2 * q.r} height={2 * q.r} fill={color} mask={`url(#${gid})`}
+            transform={`rotate(${(q.rot * 180) / Math.PI} ${q.x} ${q.y})`} opacity={Math.min(1, q.a * brush.opacity * opacity * boost)} />
+        ))}
+      </svg>
+    );
+  }
   if (dabs) {
     const dyn = brushDyn(brush, cfg), rnd = dyn.tip?.roundness ?? 1;
     return (

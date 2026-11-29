@@ -1,6 +1,7 @@
 // Registro ÚNICO de comandos do app. Teclado, menus, paleta de comandos, barra contextual e o editor de atalhos
 // leem daqui: um comando = id + nome + categoria + teclas padrão + o que fazer. Trocar o atalho de qualquer coisa
 // é só mudar o mapa de teclas (core/keymap.ts), sem tocar no código.
+import { ERASER_MODES } from "../core/store";
 import { openNewDocument } from "./NewDocumentDialog";
 import * as L from "./layerActions";
 import { activeLayerId } from "../core/layers";
@@ -301,7 +302,7 @@ function buildCommands(): Command[] {
     ...TOOLS.map(([t, label, keys]): Command => ({ id: `tool.${t}`, cat: "Ferramentas", label, keys, run: tool(t), checked: () => useTool.getState().tool === t })),
     { id: "tool.sizeUp", cat: "Ferramentas", label: "Aumentar espessura/borracha", keys: ["]"], repeat: true, run: () => brushSize(1) },
     { id: "tool.sizeDown", cat: "Ferramentas", label: "Diminuir espessura/borracha", keys: ["["], repeat: true, run: () => brushSize(-1) },
-    { id: "tool.eraserMode", cat: "Ferramentas", label: "Borracha: alternar traço inteiro / pixel", keys: ["Shift+E"], run: () => { const t = useTool.getState(); t.set({ eraserMode: t.eraserMode === "stroke" ? "pixel" : "stroke" }); t.setTool("eraser"); } },
+    { id: "tool.eraserMode", cat: "Ferramentas", label: "Borracha: próximo modo (traço, trecho, pincel, goma suave, interseção)", keys: ["Shift+E"], run: () => { const t = useTool.getState(); const i = ERASER_MODES.findIndex((m) => m[0] === t.eraserMode); const next = ERASER_MODES[(i + 1) % ERASER_MODES.length]; t.set({ eraserMode: next[0] }); t.setTool("eraser"); useUI.getState().showToast(`Borracha: ${next[1]}`); } },
     { id: "tool.recognize", cat: "Ferramentas", label: "Caneta: reconhecer formas", keys: ["Shift+R"], checked: () => useTool.getState().recognize, run: () => useTool.getState().set({ recognize: !useTool.getState().recognize }) },
     { id: "tool.fingerDraws", cat: "Ferramentas", label: "Desenhar com o dedo", checked: () => useTool.getState().fingerDraws, run: () => useTool.getState().set({ fingerDraws: !useTool.getState().fingerDraws }) },
 

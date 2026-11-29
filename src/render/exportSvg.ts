@@ -121,7 +121,7 @@ export interface SvgOpts {
 /** SVG completo (string) dos elementos na caixa. */
 export function exportSvg(els: HirakuElement[], o: SvgOpts): string {
   const { box } = o, w = box.maxX - box.minX, h = box.maxY - box.minY, k = o.scale ?? 1;
-  const body = (list: HirakuElement[]) => list.filter((e) => e.type === "frame").map(elementSvg).join("") + list.filter((e) => e.type !== "frame").map(elementSvg).join("");
+  const body = (list: HirakuElement[]) => list.filter((e) => e.type === "frame").map(elementSvg).join("") + withErase(list.filter((e) => e.type !== "frame"));
   const content = o.layers?.length ? layersSvg(els, o.layers, body) : body(els);
   const bg = o.background ? `<rect x="${f(box.minX)}" y="${f(box.minY)}" width="${f(w)}" height="${f(h)}" fill="${safeColor(o.background, "#FFFFFF")}"/>` : "";
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${f(box.minX)} ${f(box.minY)} ${f(w)} ${f(h)}" width="${f(w * k)}" height="${f(h * k)}">${bg}${o.paper ? paperSvg(o.paper, box) : ""}${content}</svg>`;
@@ -167,4 +167,19 @@ function layersSvg(els: HirakuElement[], layers: Layer[], body: (l: HirakuElemen
       + `<g${attrs(u.base, false)}>${base}</g><g mask="url(#${id})">${inner}</g></g>`;
   }
   return out;
+}
+
+let eraseSeq = 0;
+/** Traços-borracha (0.20): tudo o que veio ANTES deles fica dentro de uma máscara que os recorta (mesma regra do raster). */
+function withErase(list: HirakuElement[]): string {
+  if (!list.some((e) => e.type === "stroke" && e.dyn?.erase)) return list.map(elementSvg).join("");
+  let acc = "";
+  for (const e of list) {
+    if (e.type === "stroke" && e.dyn?.erase) {
+      const id = `hm-er-${++eraseSeq}`;
+      const cut = elementSvg({ ...e, color: "#000000", opacity: 1, dyn: { ...e.dyn, erase: undefined } });
+      acc = `<mask id="${id}" maskUnits="userSpaceOnUse" x="-1e7" y="-1e7" width="2e7" height="2e7"><rect x="-1e7" y="-1e7" width="2e7" height="2e7" fill="#fff"/><g opacity="${Math.round(e.opacity * 100) / 100}">${cut}</g></mask><g mask="url(#${id})">${acc}</g>`;
+    } else acc += elementSvg(e);
+  }
+  return acc;
 }

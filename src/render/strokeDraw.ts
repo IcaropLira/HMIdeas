@@ -7,7 +7,9 @@
 //    do traço. Resultado: a opacidade/mistura vale para o traço INTEIRO (a união dos triângulos), então
 //    cruzar o próprio traço não escurece nem forma manchas, e o multiply funciona (filtros perdem a cor
 //    com multiply no Pixi, e sem MSAA ficam serrilhados).
-import { Container, Graphics, Mesh, MeshGeometry, Particle, ParticleContainer, Rectangle, Texture } from "pixi.js";
+import { AlphaFilter, Container, Graphics, Mesh, MeshGeometry, Particle, ParticleContainer, Rectangle, Texture, TilingSprite } from "pixi.js";
+import { assetTexture } from "./assetTextures";
+import { hexToHsv, hsvToRgb } from "../core/color";
 import { InkStyle, StrokeMesh, buildStrokeMesh, dynOf, styleOf } from "../core/ink";
 import { buildStrokeDabs, usesDabs } from "../core/strokeMesh";
 import { DEFAULT_TIP } from "../core/engine";
@@ -40,6 +42,9 @@ import { InkPoint, StrokeElement } from "../core/model";
 
 export type { InkStyle };
 
+/** Desenhar à parte (textura de papel que apaga tinta só do próprio traço). Um filtro serve para todos. */
+const ISOLATE = new AlphaFilter({ alpha: 1 });
+
 export class InkNode extends Container {
   private geo = new MeshGeometry({
     positions: new Float32Array(6),
@@ -51,6 +56,10 @@ export class InkNode extends Container {
   private masked = false;
   /** Carimbos (motor de carimbos): criados sob demanda; partículas são reaproveitadas entre quadros. */
   private dabs: ParticleContainer | null = null;
+  /** Textura de papel (0.20): máscara de alfa ladrilhada sobre os carimbos. */
+  private tex: TilingSprite | null = null;
+  /** O traço usou uma imagem/textura que ainda carregava: o renderer redesenha quando chegar. */
+  pendingAsset = false;
 
   constructor() {
     super();
@@ -72,36 +81,71 @@ export class InkNode extends Container {
     const pc = this.dabs;
     pc.visible = true;
     const dyn = dynOf(st);
-    const tex = tipTexture(dyn.tip?.hardness ?? DEFAULT_TIP.hardness);
+    this.pendingAsset = false;
+    const img = dyn.tip?.image ? assetTexture(dyn.tip.image, "tip") : null;
+    if (dyn.tip?.image && !img) this.pendingAsset = true;
+    const tex = img ?? tipTexture(dyn.tip?.hardness ?? DEFAULT_TIP.hardness);
+    // ponta de imagem: o lado MAIOR da imagem vale o diâmetro
+    const tw = img ? Math.max(img.width, img.height) : TIP_PX;
     const list = buildStrokeDabs(points, st);
     const kids = pc.particleChildren as Particle[];
     const round = dyn.tip?.roundness ?? 1;
+    const jitter = list.length && list[0].dh !== undefined;
+    const hsv = jitter ? hexToHsv(st.color) : null;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (let i = 0; i < list.length; i++) {
       const d = list[i];
       let p = kids[i];
       if (!p || p.texture !== tex) { p = new Particle({ texture: tex, anchorX: 0.5, anchorY: 0.5 }); kids[i] = p; }
-      const s = (2 * d.r) / TIP_PX;
+      const s = (2 * d.r) / tw;
       p.x = d.x; p.y = d.y; p.scaleX = s; p.scaleY = s * round; p.rotation = d.rot;
-      p.tint = st.color; p.alpha = Math.max(0, Math.min(1, d.a * st.opacity));
+      p.tint = hsv ? jitterColor(hsv, d.dh ?? 0, d.ds ?? 0, d.dv ?? 0) : st.color; p.alpha = Math.max(0, Math.min(1, d.a * st.opacity));
       if (d.x - d.r < x0) x0 = d.x - d.r;
       if (d.y - d.r < y0) y0 = d.y - d.r;
       if (d.x + d.r > x1) x1 = d.x + d.r;
       if (d.y + d.r > y1) y1 = d.y + d.r;
     }
     kids.length = list.length;
-    pc.blendMode = dyn.blend;
+    pc.blendMode = dyn.erase ? "erase" : dyn.blend;
     if (list.length) pc.boundsArea = new Rectangle(x0, y0, x1 - x0, y1 - y0);
     pc.update();
+    this.applyTexture(dyn.texture, list.length ? { x0, y0, x1, y1 } : null, !!dyn.erase);
+  }
+
+  /** Textura de papel: TilingSprite em coordenadas do MUNDO (o grão não "anda" com o traço) que APAGA tinta onde o papel
+   *  é claro. O traço é desenhado à parte (filtro) para o "apagar" não furar o que está embaixo dele. */
+  private applyTexture(t: { id: string; scale: number; density: number } | undefined, b: { x0: number; y0: number; x1: number; y1: number } | null, erase: boolean) {
+    const tx = t && b && !erase ? assetTexture(t.id, "texture") : null;
+    if (t && b && !erase && !tx) this.pendingAsset = true;
+    if (!tx || !b) {
+      if (this.tex) this.tex.visible = false;
+      if (this.filters) this.filters = null;
+      return;
+    }
+    if (!this.tex) { this.tex = new TilingSprite({ texture: tx, width: 1, height: 1 }); this.tex.blendMode = "erase"; this.addChild(this.tex); }
+    const ts = this.tex;
+    if (ts.texture !== tx) ts.texture = tx;
+    ts.visible = true;
+    ts.position.set(b.x0, b.y0);
+    ts.width = Math.max(1, b.x1 - b.x0); ts.height = Math.max(1, b.y1 - b.y0);
+    ts.tileScale.set(t!.scale);
+    ts.tilePosition.set(-b.x0 / 1, -b.y0 / 1);
+    ts.alpha = Math.max(0, Math.min(1, t!.density));
+    if (!this.filters) this.filters = [ISOLATE];
   }
 
   /** Recalcula a malha. Custo linear nos pontos do traço (não da página). */
   setStroke(points: InkPoint[], st: InkStyle) {
     if (usesDabs(st)) { this.setDabs(points, st); return; }
     if (this.dabs) { this.dabs.visible = false; this.dabs.particleChildren.length = 0; this.dabs.update(); }
+    if (this.tex) this.tex.visible = false;
+    if (this.filters) this.filters = null;
     const m: StrokeMesh | null = buildStrokeMesh(points, st);
-    const blend = dynOf(st).blend;
-    this.masked = st.opacity < 0.999 || blend !== "normal";
+    const dy = dynOf(st);
+    const blend = dy.erase ? "erase" : dy.blend;
+    this.masked = !dy.erase && (st.opacity < 0.999 || blend !== "normal");
+    this.mesh.blendMode = dy.erase ? "erase" : "normal";
+    this.mesh.alpha = dy.erase ? st.opacity : 1;
     this.mesh.tint = st.color;
 
     if (!m || m.indices.length < 3) {
@@ -144,4 +188,11 @@ export class InkNode extends Container {
 
 export function drawStrokeElement(node: InkNode, el: StrokeElement) {
   node.setStroke(el.points, styleOf(el));
+}
+
+/** Cor com variação de matiz/saturação/brilho (pincéis com "mudar cor" do Clip Studio). */
+function jitterColor(hsv: { h: number; s: number; v: number }, dh: number, ds: number, dv: number): number {
+  const h = (((hsv.h + dh * 180) % 360) + 360) % 360;
+  const c = hsvToRgb({ h, s: Math.max(0, Math.min(1, hsv.s + ds)), v: Math.max(0, Math.min(1, hsv.v + dv)) });
+  return (Math.round(c.r) << 16) | (Math.round(c.g) << 8) | Math.round(c.b);
 }

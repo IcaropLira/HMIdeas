@@ -93,7 +93,7 @@ export const PRESETS: { id: PresetId; name: string; hint: string; make: () => Om
       toolbar: makeLayout({ left: [["hand", "select", "pen", "eraser", "picker", "shape", "line", "fill", "gradient", "ruler", "liquify", "text", "tape", "laser", "view"]] }),
       dock: dockOf({
         left: { size: 262, stacks: [{ panels: ["subtools"], size: 0.9 }, { panels: ["props"], size: 1.1 }, { panels: ["brushsize"], size: 0.9 }, { panels: ["colorwheel", "colors"], size: 1.2 }] },
-        right: { size: 290, stacks: [{ panels: ["navigator"], size: 0.8 }, { panels: ["layerprops"], size: 0.6 }, { panels: ["layers", "history"], size: 1.3 }] },
+        right: { size: 290, stacks: [{ panels: ["navigator"], size: 0.7 }, { panels: ["layers", "layerprops", "history"], size: 1.5 }] }, // 0.29: Propriedades da camada vira aba (repetia o que já está em Camadas)
       }),
     }),
   },

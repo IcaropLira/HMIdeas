@@ -22,7 +22,7 @@ export const ERASER_MODES: [EraserMode, string, string][] = [
   ["soft", "Goma suave", "Borda macia que vai clareando aos poucos (só na camada ativa)"],
   ["intersect", "Até a interseção", "Apaga o trecho do traço até onde ele cruza outro traço"],
 ];
-export type ToolId = "pen" | "eraser" | "hand" | "select" | "lasso" | "text" | "mindmap" | "frame" | "laser" | "laserpen" | "vertex" | "edge" | "tape" | "ruler" | "liquify" | "fill" | "gradient" | ShapeType | LinearType;
+export type ToolId = "pen" | "eraser" | "hand" | "select" | "lasso" | "text" | "mindmap" | "frame" | "laser" | "laserpen" | "vertex" | "edge" | "tape" | "ruler" | "liquify" | "blur" | "fill" | "gradient" | ShapeType | LinearType;
 
 const HISTORY_LIMIT = 200;
 
@@ -415,6 +415,11 @@ interface ToolState {
   liquifyMode: LiquifyMode;
   liquifySize: number;
   liquifyStrength: number;
+  /** Desfocar/Esfumar: modo, pincel (da mesma lista da caneta e da borracha), diâmetro (px de tela) e força. */
+  blurMode: "blur" | "smudge";
+  blurBrush: string;
+  blurSize: number;
+  blurStrength: number;
   /** Balde/degradê (0.27): de onde o balde enxerga as linhas, tolerância de cor, fechar falhas (px de tela), áreas abertas,
    * pintar por baixo dos traços da camada, tipo de degradê e se vai até transparente. */
   fillSource: "all" | "layer" | "reference";
@@ -488,6 +493,10 @@ export const useTool = create<ToolState>()(
       liquifyMode: "push",
       liquifySize: 120,
       liquifyStrength: 0.6,
+      blurMode: "blur",
+      blurBrush: "airbrush",
+      blurSize: 40,
+      blurStrength: 0.7,
       fillSource: "all",
       fillTolerance: 40,
       fillGap: 2,
@@ -562,6 +571,10 @@ export const useTool = create<ToolState>()(
         liquifyMode: s.liquifyMode,
         liquifySize: s.liquifySize,
         liquifyStrength: s.liquifyStrength,
+        blurMode: s.blurMode,
+        blurBrush: s.blurBrush,
+        blurSize: s.blurSize,
+        blurStrength: s.blurStrength,
         fillSource: s.fillSource,
         fillTolerance: s.fillTolerance,
         fillGap: s.fillGap,
@@ -578,7 +591,7 @@ export const useTool = create<ToolState>()(
 
 /** Configuração do motor ativo (perfil pronto ou personalizado). */
 /**
- * Uma biblioteca de pincéis para todas as ferramentas que pintam (como no Photoshop): a caneta e a borracha escolhem
+ * Uma biblioteca de pincéis para todas as ferramentas que pintam (como no Photoshop): caneta, borracha e desfocar/esfumar escolhem
  * da MESMA lista, e cada uma lembra o seu. Com a borracha ativa, escolher um pincel vira a ponta dela (modo "Pincel");
  * com qualquer outra ferramenta, escolhe o pincel da caneta e volta para ela.
  */
@@ -588,13 +601,17 @@ export function pickBrush(id: string) {
     t.set({ eraserBrush: getBrush(id).id, eraserMode: "brush" });
     return;
   }
+  if (t.tool === "blur") {
+    t.set({ blurBrush: getBrush(id).id });
+    return;
+  }
   if (t.tool !== "pen") t.setTool("pen");
   t.setBrush(id);
 }
 
-/** Pincel da ferramenta ativa: o da borracha (com ela ativa) ou o da caneta. */
-export function activeBrushId(t: Pick<ToolState, "tool" | "brush" | "eraserBrush"> = useTool.getState()): string {
-  return t.tool === "eraser" ? t.eraserBrush : t.brush;
+/** Pincel da ferramenta ativa: o da borracha ou do desfocar/esfumar (com elas ativas) ou o da caneta. */
+export function activeBrushId(t: Pick<ToolState, "tool" | "brush" | "eraserBrush" | "blurBrush"> = useTool.getState()): string {
+  return t.tool === "eraser" ? t.eraserBrush : t.tool === "blur" ? t.blurBrush : t.brush;
 }
 
 export function activeEngineCfg(): EngineCfg {

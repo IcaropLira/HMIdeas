@@ -9,6 +9,7 @@
 //    com multiply no Pixi, e sem MSAA ficam serrilhados).
 import { AlphaFilter, Container, Graphics, Mesh, MeshGeometry, Particle, ParticleContainer, Rectangle, Texture, TilingSprite } from "pixi.js";
 import { assetTexture } from "./assetTextures";
+import { EffectFilter } from "./effectFilter";
 import { hexToHsv, hsvToRgb } from "../core/color";
 import { InkStyle, StrokeMesh, buildStrokeMesh, dynOf, styleOf } from "../core/ink";
 import { buildStrokeDabs, usesDabs } from "../core/strokeMesh";
@@ -58,6 +59,8 @@ export class InkNode extends Container {
   private dabs: ParticleContainer | null = null;
   /** Textura de papel (0.20): máscara de alfa ladrilhada sobre os carimbos. */
   private tex: TilingSprite | null = null;
+  /** Filtro do desfocar/esfumar (só traços de efeito). */
+  private effect: EffectFilter | null = null;
   /** O traço usou uma imagem/textura que ainda carregava: o renderer redesenha quando chegar. */
   pendingAsset = false;
 
@@ -95,7 +98,9 @@ export class InkNode extends Container {
     if (pc.texture !== tex) pc.texture = tex;
     const kids = pc.particleChildren as Particle[];
     const round = dyn.tip?.roundness ?? 1;
-    const jitter = list.length && list[0].dh !== undefined;
+    const fx = dyn.effect;
+    const fxFlow = Math.max(0.05, dyn.tip?.flow ?? 1);
+    const jitter = !fx && list.length && list[0].dh !== undefined;
     const hsv = jitter ? hexToHsv(st.color) : null;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (let i = 0; i < list.length; i++) {
@@ -104,17 +109,26 @@ export class InkNode extends Container {
       if (!p || p.texture !== tex) { p = new Particle({ texture: tex, anchorX: 0.5, anchorY: 0.5 }); kids[i] = p; }
       const s = (2 * d.r) / tw;
       p.x = d.x; p.y = d.y; p.scaleX = s; p.scaleY = s * round; p.rotation = d.rot;
-      p.tint = hsv ? jitterColor(hsv, d.dh ?? 0, d.ds ?? 0, d.dv ?? 0) : st.color; p.alpha = Math.max(0, Math.min(1, d.a * st.opacity));
+      // efeito: a partícula é só a FORMA do pincel (alfa pleno); a força vai no filtro
+      p.tint = fx === "smudge" ? dirColor(list, i) : fx ? 0xffffff : hsv ? jitterColor(hsv, d.dh ?? 0, d.ds ?? 0, d.dv ?? 0) : st.color; p.alpha = Math.max(0, Math.min(1, fx ? d.a / fxFlow : d.a * st.opacity));
       if (d.x - d.r < x0) x0 = d.x - d.r;
       if (d.y - d.r < y0) y0 = d.y - d.r;
       if (d.x + d.r > x1) x1 = d.x + d.r;
       if (d.y + d.r > y1) y1 = d.y + d.r;
     }
     kids.length = list.length;
-    pc.blendMode = dyn.erase ? "erase" : dyn.blend === "normal" ? "inherit" : dyn.blend;
+    pc.blendMode = dyn.erase ? "erase" : fx || dyn.blend === "normal" ? "inherit" : dyn.blend;
     if (list.length) pc.boundsArea = new Rectangle(x0, y0, x1 - x0, y1 - y0);
     pc.update();
-    this.applyTexture(dyn.texture, list.length ? { x0, y0, x1, y1 } : null, !!dyn.erase);
+    this.applyTexture(dyn.texture, list.length ? { x0, y0, x1, y1 } : null, !!dyn.erase || !!fx);
+    if (fx && list.length) {
+      // desfocar/esfumar: os carimbos são só a máscara; o filtro troca o que está embaixo (ver render/effectFilter.ts)
+      this.effect ??= new EffectFilter(this);
+      this.effect.mode = fx;
+      this.effect.radiusWorld = Math.max(0.5, st.width * (fx === "smudge" ? 0.5 : 0.15));
+      this.effect.strength = Math.max(0, Math.min(1, st.opacity));
+      this.filters = [this.effect];
+    }
   }
 
   /** Textura de papel: TilingSprite em coordenadas do MUNDO (o grão não "anda" com o traço) que APAGA tinta onde o papel
@@ -193,6 +207,16 @@ export class InkNode extends Container {
 
 export function drawStrokeElement(node: InkNode, el: StrokeElement) {
   node.setStroke(el.points, styleOf(el));
+}
+
+/** Esfumar: direção do traço no carimbo `i`, guardada na cor (r, g = 0.5 + 0.5·dx, 0.5 + 0.5·dy) para o filtro ler. */
+function dirColor(list: { x: number; y: number }[], i: number): number {
+  const a = list[Math.max(0, i - 2)], b = list[Math.min(list.length - 1, i + 2)];
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const l = Math.hypot(dx, dy);
+  const ux = l > 1e-6 ? dx / l : 0, uy = l > 1e-6 ? dy / l : 0;
+  const r = Math.round((0.5 + 0.5 * ux) * 255), g = Math.round((0.5 + 0.5 * uy) * 255);
+  return (r << 16) | (g << 8) | 128;
 }
 
 /** Cor com variação de matiz/saturação/brilho (pincéis com "mudar cor" do Clip Studio). */

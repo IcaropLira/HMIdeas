@@ -12,6 +12,7 @@ type ToolSettings = Partial<Omit<ReturnType<typeof useTool.getState>, "setTool" 
 const KEYS: Record<string, (keyof ToolSettings)[]> = {
   pen: ["brush", "color", "width", "opacity", "smoothing", "pressureSens", "taper", "recognize"],
   eraser: ["eraserMode", "eraserSize", "eraserPressure", "eraserBrush", "eraserStrength"],
+  blur: ["blurMode", "blurBrush", "blurSize", "blurStrength"],
   shape: ["color", "width", "lineStyle", "fill", "rounded"],
   line: ["color", "width", "lineStyle", "startHead", "endHead", "curved"],
   text: ["fontFamily", "fontSize", "textAlign", "textFx", "color"],
@@ -22,6 +23,7 @@ const KEYS: Record<string, (keyof ToolSettings)[]> = {
 export function familyOf(tool: ToolId): keyof typeof KEYS | null {
   if (tool === "pen") return "pen";
   if (tool === "eraser") return "eraser";
+  if (tool === "blur") return "blur";
   if (tool === "rect" || tool === "ellipse" || tool === "diamond") return "shape";
   if (tool === "arrow" || tool === "line") return "line";
   if (tool === "text") return "text";

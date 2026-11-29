@@ -658,6 +658,11 @@ O dono NÃO baixa zip a cada mudança. Ele aplica **patches** com `npm run patch
 - **Traço ao vivo = traço final**: o `ParticleContainer` desenha todas as partículas com UMA textura (`pc.texture`, que o Pixi só define na
   primeira partícula). `InkNode.setDabs` troca `pc.texture` quando a ponta muda; sem isso o `liveInk` (reaproveitado) ficava preso à ponta
   do primeiro pincel da sessão e o formato/textura real só aparecia ao soltar.
+- **Desfocar e esfumar** (ferramenta `blur`, tecla J; `blurMode`/`blurBrush`/`blurSize`/`blurStrength`): traço com `dyn.effect`
+  ("blur" | "smudge"). Os carimbos do pincel escolhido (mesma biblioteca, `pickBrush`) são só a MÁSCARA; `render/effectFilter.ts` lê o que
+  já está desenhado embaixo (back texture, `needBackBuffer`) e SUBSTITUI a área por mix(original, efeito, cobertura × força) com o modo
+  WebGL "hm-replace" (ONE, ZERO). Esfumar lê a direção do traço da cor de cada carimbo. Como a borracha, não é objeto (`isEraseStroke`
+  inclui efeitos). SVG e miniaturas ignoram o efeito (só existe no raster); PNG/exportação raster mostram.
 
 ### Interfaces Clip Studio e GoodNotes (0.21)
 - `Workspace.look?` ({theme, accent}) aplicado por `applyLook` ao trocar de área (guarda o tema anterior em `hm-ideas:theme-before-look` e

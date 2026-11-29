@@ -36,3 +36,17 @@ describe("biblioteca de pincéis compartilhada (caneta e borracha)", () => {
     expect(useTool.getState().eraserBrush).toBe("pen");
   });
 });
+
+describe("desfocar e esfumar", () => {
+  it("com a ferramenta Desfocar/Esfumar, o pincel escolhido vira o dela", () => {
+    useTool.getState().set({ tool: "blur", brush: "pen", blurBrush: "airbrush" });
+    pickBrush("csp-nao-existe-mas-cai-na-caneta");
+    expect(useTool.getState().blurBrush).toBe("pen");
+    pickBrush("pencil");
+    const t = useTool.getState();
+    expect(t.tool).toBe("blur");
+    expect(t.blurBrush).toBe("pencil");
+    expect(t.brush).toBe("pen");
+    expect(activeBrushId(t)).toBe("pencil");
+  });
+});

@@ -32,7 +32,7 @@ export function SubToolsPanel() {
       <div key={g} className="st-group">
         <h4>{g}</h4>
         {list.map((b) => row(b.id, b.label, cur === b.id, () => pickBrush(b.id),
-          <span className="st-prev"><BrushPreview brush={b} color={t.tool === "eraser" ? "#8A8F98" : t.color} width={t.width} sens={t.pressureSens} taper={t.taper} opacity={t.opacity} cfg={cfg} /></span>))}
+          <span className="st-prev"><BrushPreview brush={b} color={t.tool === "pen" ? t.color : "#8A8F98"} width={t.width} sens={t.pressureSens} taper={t.taper} opacity={t.opacity} cfg={cfg} /></span>))}
       </div>
     ));
   };
@@ -44,6 +44,17 @@ export function SubToolsPanel() {
         <div className="st-group">
           <h4>Modo</h4>
           {ERASER_MODES.filter(([id]) => id !== "brush").map(([id, label]) => row(id, label, t.eraserMode === id, () => t.set({ eraserMode: id })))}
+        </div>
+        {brushList()}
+      </>
+    );
+  } else if (t.tool === "blur") {
+    body = (
+      <>
+        <div className="st-group">
+          <h4>Modo</h4>
+          {row("blur", "Desfocar", t.blurMode === "blur", () => t.set({ blurMode: "blur" }))}
+          {row("smudge", "Esfumar", t.blurMode === "smudge", () => t.set({ blurMode: "smudge" }))}
         </div>
         {brushList()}
       </>
@@ -66,12 +77,13 @@ const SIZES = [0.7, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 7, 8, 10, 12, 15, 17, 20, 25, 30
 
 export function BrushSizePanel() {
   const t = useTool();
-  const erasing = t.tool === "eraser";
+  const blurring = t.tool === "blur";
+  const erasing = t.tool === "eraser" || blurring; // tamanho em px de tela, como a borracha
   const b = getBrush(t.brush);
   const zoom = useView((s) => s.camera.zoom);
   // a caneta guarda a espessura do controle (antes do multiplicador do pincel); aqui mostramos a efetiva
-  const cur = erasing ? t.eraserSize : t.width * b.size;
-  const pick = (v: number) => (erasing ? t.set({ eraserSize: Math.max(4, v) }) : t.set({ width: Math.round((v / b.size) * 100) / 100 }));
+  const cur = blurring ? t.blurSize : erasing ? t.eraserSize : t.width * b.size;
+  const pick = (v: number) => (blurring ? t.set({ blurSize: Math.max(4, v) }) : erasing ? t.set({ eraserSize: Math.max(4, v) }) : t.set({ width: Math.round((v / b.size) * 100) / 100 }));
   return (
     <div className="brushsize" role="radiogroup" aria-label={erasing ? "Tamanho da borracha" : "Tamanho do pincel"}>
       {SIZES.map((v) => {

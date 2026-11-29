@@ -1,5 +1,6 @@
 // Opções contextuais da ferramenta ativa e da seleção. A mesma lógica aparece em dois formatos: "bar" (barra de opções
 // embaixo do menu, uma linha) e "panel" (painel Propriedades, empilhado).
+import { ERASER_MODES } from "../core/store";
 import { EnginePicker } from "./EnginePicker";
 import { FavPens } from "./FavPens";
 import { CATEGORIES, ElCategory } from "../core/handwriting";
@@ -130,8 +131,20 @@ export function ToolOptions({ mode }: { mode: Mode }) {
   if (tool === "eraser") {
     return (
       <>
-        <Field label="Modo" mode={mode}><Seg label="Modo da borracha" value={t.eraserMode} onChange={(v) => t.set({ eraserMode: v })} options={[["stroke", "Traço inteiro"], ["pixel", "Pixel"]]} /></Field>
-        <Field label="Tamanho" mode={mode}><Range label="Tamanho" value={t.eraserSize} min={10} max={80} step={2} onChange={(v) => t.set({ eraserSize: v })} fmt={(v) => `${v}px`} /></Field>
+        <Field label="Modo" mode={mode}><Seg label="Modo da borracha" value={t.eraserMode} onChange={(v) => t.set({ eraserMode: v })} options={ERASER_MODES.map(([v, l]) => [v, l])} /></Field>
+        <Field label="Tamanho" mode={mode}><Range label="Tamanho" value={t.eraserSize} min={4} max={300} step={2} onChange={(v) => t.set({ eraserSize: v })} fmt={(v) => `${v}px`} /></Field>
+        {(t.eraserMode === "brush" || t.eraserMode === "soft") && (
+          <>
+            <Field label="Força" mode={mode}><Range label="Força da borracha" value={t.eraserStrength} min={0.05} max={1} step={0.05} onChange={(v) => t.set({ eraserStrength: v })} fmt={(v) => `${Math.round(v * 100)}%`} /></Field>
+            {t.eraserMode === "brush" && (
+              <Field label="Ponta" mode={mode}>
+                <select className="opt-select" aria-label="Ponta da borracha" value={t.eraserBrush} onChange={(e) => t.set({ eraserBrush: e.target.value })}>
+                  {listBrushes().map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
+                </select>
+              </Field>
+            )}
+          </>
+        )}
         <button className={t.eraserPressure ? "chip on" : "chip"} aria-pressed={t.eraserPressure} onClick={() => t.set({ eraserPressure: !t.eraserPressure })}>Pressão muda o tamanho</button>
         <Field label="Apaga" mode={mode}><CatFilter label="O que a borracha apaga" value={t.eraserFilter} onChange={(v) => t.set({ eraserFilter: v })} /></Field>
       </>

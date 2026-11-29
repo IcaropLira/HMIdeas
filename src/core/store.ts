@@ -1,3 +1,4 @@
+import { registerDocAssets, withAssets } from "./assets";
 import type { ElCategory } from "./handwriting";
 import { DEFAULT_ENGINE, EngineCfg, EngineId, cleanEngineCfg, engineDef } from "./engine";
 import { create } from "zustand";
@@ -11,6 +12,14 @@ import type { TextFx } from "./text";
 import { reorderPages, rotatePage as rotatePageFn } from "./notebook";
 import { ArrowHead, FontFamily, HirakuDoc, HirakuElement, ID, LineStyle, LinearType, Page, ShapeType, TextAlign, createDoc, createPage, newId } from "./model";
 
+export type EraserMode = "stroke" | "pixel" | "brush" | "soft" | "intersect";
+export const ERASER_MODES: [EraserMode, string, string][] = [
+  ["stroke", "Traço inteiro", "Toca num traço e ele some inteiro"],
+  ["pixel", "Só o trecho", "Corta só o pedaço que a borracha cobre (o traço continua vetorial)"],
+  ["brush", "Pincel", "Apaga com a ponta de um pincel, como no Photoshop/Clip Studio (só na camada ativa)"],
+  ["soft", "Goma suave", "Borda macia que vai clareando aos poucos (só na camada ativa)"],
+  ["intersect", "Até a interseção", "Apaga o trecho do traço até onde ele cruza outro traço"],
+];
 export type ToolId = "pen" | "eraser" | "hand" | "select" | "lasso" | "text" | "mindmap" | "frame" | "laser" | "laserpen" | "vertex" | "edge" | "tape" | ShapeType | LinearType;
 
 const HISTORY_LIMIT = 200;
@@ -73,8 +82,9 @@ const stamp = (p: Page, el: HirakuElement): HirakuElement =>
 
 /** Documento + histórico. Só mudanças do documento entram no undo/redo. */
 export const useDoc = create<DocState>((set, get) => {
-  const commit = (next: HirakuDoc, activePageId?: ID) => {
+  const commit = (raw: HirakuDoc, activePageId?: ID) => {
     const { doc, past } = get();
+    const next = withAssets(raw, doc);
     set({ doc: next, past: [...past, doc].slice(-HISTORY_LIMIT), future: [], ...(activePageId ? { activePageId } : {}) });
   };
 
@@ -268,7 +278,7 @@ export const useDoc = create<DocState>((set, get) => {
       set({ doc: next, past: [...past, doc], future: future.slice(1), activePageId: validActive(next, doc, activePageId) });
     },
 
-    loadDoc: (doc) => set({ doc, activePageId: doc.pages[0].id, past: [], future: [] }),
+    loadDoc: (doc) => { registerDocAssets(doc); set({ doc, activePageId: doc.pages[0].id, past: [], future: [] }); },
   };
 });
 
@@ -306,8 +316,13 @@ interface ToolState {
   width: number;
   /** Diâmetro da borracha em pixels de tela. */
   eraserSize: number;
-  /** "stroke": apaga o traço inteiro (Excalidraw). "pixel": corta só o trecho tocado (Photoshop). */
-  eraserMode: "stroke" | "pixel";
+  /** "stroke": apaga o traço inteiro (Excalidraw). "pixel": corta só o trecho tocado (vetorial). "brush"/"soft": borracha com
+   *  motor de pincel que apaga como no Photoshop/Clip Studio (dentro da camada). "intersect": apaga até a interseção. */
+  eraserMode: EraserMode;
+  /** Pincel cuja ponta a borracha de pincel usa ("brush"); a "soft" usa uma ponta macia própria. */
+  eraserBrush: string;
+  /** Força da borracha de pincel (0..1). */
+  eraserStrength: number;
   /** Com caneta, a pressão aumenta/diminui o tamanho da borracha. */
   eraserPressure: boolean;
   /** 0..1: quanto a pressão afeta a espessura. */
@@ -387,6 +402,8 @@ export const useTool = create<ToolState>()(
       width: 3,
       eraserSize: 28,
       eraserMode: "stroke",
+      eraserBrush: "paint",
+      eraserStrength: 1,
       eraserPressure: true,
       pressureSens: 0.8,
       smoothing: 0.35,
@@ -450,6 +467,8 @@ export const useTool = create<ToolState>()(
         width: s.width,
         eraserSize: s.eraserSize,
         eraserMode: s.eraserMode,
+        eraserBrush: s.eraserBrush,
+        eraserStrength: s.eraserStrength,
         eraserPressure: s.eraserPressure,
         pressureSens: s.pressureSens,
         smoothing: s.smoothing,

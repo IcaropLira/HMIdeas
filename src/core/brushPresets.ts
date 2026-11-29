@@ -1,3 +1,4 @@
+import { getAsset, registerAsset } from "./assets";
 import { Brush, hasBrush, isNativeBrush, listBrushes, registerBrush, unregisterBrush } from "./brushes";
 
 export const BRUSH_PRESET_FORMAT = "hmideas-brush";
@@ -36,7 +37,10 @@ export function isBrushPreset(value: unknown): value is Brush {
     // 0.17: ponta (fita/carimbos) — a ponta é saneada de novo ao usar (cleanTip)
     (value.render === undefined || value.render === "auto" || value.render === "ribbon" || value.render === "dab") &&
     (value.tip === undefined || isRecord(value.tip)) &&
-    (value.pressureOpacity === undefined || isUnit(value.pressureOpacity));
+    (value.pressureOpacity === undefined || isUnit(value.pressureOpacity)) &&
+    // 0.20: textura de papel e grupo (pincéis do Clip Studio)
+    (value.texture === undefined || (isRecord(value.texture) && typeof value.texture.id === "string")) &&
+    (value.group === undefined || (typeof value.group === "string" && value.group.length <= 40));
 }
 
 /** Aceita um preset único ou um pacote JSON exportado pelo HMIdeas. */
@@ -136,4 +140,26 @@ export function duplicateBrush(source: Brush): Brush {
 
 export function deleteCustomBrush(id: string) {
   if (!isNativeBrush(id)) unregisterBrush(id);
+}
+
+// ---------- imagens dos pincéis importados (0.20) ----------
+export const BRUSH_ASSETS_KEY = "hm-ideas:brush-assets-v1";
+
+/** Ids de recurso que um pincel usa (ponta de imagem e textura). */
+export const brushAssetIds = (b: Brush): string[] => [b.tip?.image, b.texture?.id].filter((x): x is string => !!x);
+
+/** Guarda as imagens dos pincéis do usuário (só as que algum pincel do usuário ainda usa). */
+export function saveBrushAssets() {
+  try {
+    const out: Record<string, string> = {};
+    for (const b of customBrushes()) for (const id of brushAssetIds(b)) { const u = getAsset(id); if (u) out[id] = u; }
+    window.localStorage.setItem(BRUSH_ASSETS_KEY, JSON.stringify(out));
+  } catch { /* cota cheia: as imagens valem só nesta sessão (os traços já feitos guardam as suas no documento) */ }
+}
+
+export function initBrushAssets() {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(BRUSH_ASSETS_KEY) || "{}");
+    if (raw && typeof raw === "object") for (const [k, v] of Object.entries(raw)) if (typeof v === "string") registerAsset(k, v);
+  } catch { /* nada salvo */ }
 }

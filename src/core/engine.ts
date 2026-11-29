@@ -240,6 +240,19 @@ export interface DabTip {
   follow: boolean;
   /** Variação aleatória do tamanho (0..1), com semente fixa por traço (desenha igual sempre). */
   jitter: number;
+  // ---- 0.20 (pincéis do Clip Studio): tudo opcional, ausente = comportamento antigo ----
+  /** Imagem da ponta (id de recurso, ver core/assets.ts). Sem ela, círculo com a dureza. */
+  image?: string;
+  /** Giro aleatório de cada carimbo (0..1 = até ±180°). */
+  rotRandom?: number;
+  /** Spray: carimbos espalhados num círculo de raio `scatter × raio` em volta do caminho. */
+  scatter?: number;
+  /** Spray: carimbos por passo. */
+  count?: number;
+  /** Variação de cor por carimbo: matiz (fração de ±180°), saturação e brilho (0..1). */
+  hueJ?: number;
+  satJ?: number;
+  valJ?: number;
 }
 export const DEFAULT_TIP: DabTip = { spacing: 0.08, hardness: 0.88, flow: 1, roundness: 1, angle: 0, follow: false, jitter: 0 };
 
@@ -247,13 +260,27 @@ export function cleanTip(raw: unknown, base: DabTip = DEFAULT_TIP): DabTip {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const r = (raw && typeof raw === "object" ? raw : {}) as any;
   return {
-    spacing: num(r.spacing, base.spacing, 0.02, 2), hardness: num(r.hardness, base.hardness, 0, 1), flow: num(r.flow, base.flow, 0.01, 1),
+    spacing: num(r.spacing, base.spacing, 0.01, 10), hardness: num(r.hardness, base.hardness, 0, 1), flow: num(r.flow, base.flow, 0.01, 1),
     roundness: num(r.roundness, base.roundness, 0.05, 1), angle: num(r.angle, base.angle, -180, 180),
     follow: typeof r.follow === "boolean" ? r.follow : base.follow, jitter: num(r.jitter, base.jitter, 0, 1),
+    ...extraTip(r, base),
   };
 }
 
-export interface Dab { x: number; y: number; r: number; a: number; rot: number }
+const ASSET_ID = /^[a-z]+:[\w.-]{1,80}$/;
+function extraTip(r: Record<string, unknown>, base: DabTip): Partial<DabTip> {
+  const out: Partial<DabTip> = {};
+  const img = typeof r.image === "string" ? r.image : base.image;
+  if (img && ASSET_ID.test(img)) out.image = img;
+  const opt = (k: "rotRandom" | "scatter" | "count" | "hueJ" | "satJ" | "valJ", hi: number, int = false) => {
+    const v = num(r[k], base[k] ?? 0, 0, hi);
+    if (v > 0) out[k] = int ? Math.max(1, Math.round(v)) : v;
+  };
+  opt("rotRandom", 1); opt("scatter", 8); opt("count", 16, true); opt("hueJ", 1); opt("satJ", 1); opt("valJ", 1);
+  return out;
+}
+
+export interface Dab { x: number; y: number; r: number; a: number; rot: number; /** variação de cor (−1..1 cada) */ dh?: number; ds?: number; dv?: number }
 
 /** Números pseudoaleatórios estáveis (mulberry32) a partir de uma semente. */
 export function rng(seed: number) {
@@ -271,10 +298,26 @@ export function dabsAlong(samples: { x: number; y: number; r: number; a: number 
   const rnd = rng(seed);
   const base = (tip.angle * Math.PI) / 180;
   const jit = (r: number) => (tip.jitter > 0 ? r * (1 - tip.jitter * 0.6 * rnd()) : r);
+  const spray = (tip.scatter ?? 0) > 0, count = spray ? Math.max(1, tip.count ?? 1) : 1;
+  const rr = tip.rotRandom ?? 0, hj = tip.hueJ ?? 0, sj = tip.satJ ?? 0, vj = tip.valJ ?? 0;
+  const color = hj > 0 || sj > 0 || vj > 0;
+  const emit = (x: number, y: number, r: number, a: number, rot: number) => {
+    for (let k = 0; k < count; k++) {
+      let px = x, py = y;
+      if (spray) {
+        // ponto uniforme num disco de raio scatter × r
+        const ang = rnd() * Math.PI * 2, dist = Math.sqrt(rnd()) * tip.scatter! * r;
+        px += Math.cos(ang) * dist; py += Math.sin(ang) * dist;
+      }
+      const d: Dab = { x: px, y: py, r: jit(r), a, rot: rr > 0 ? rot + (rnd() - 0.5) * 2 * Math.PI * rr : rot };
+      if (color) { d.dh = (rnd() * 2 - 1) * hj; d.ds = (rnd() * 2 - 1) * sj; d.dv = (rnd() * 2 - 1) * vj; }
+      out.push(d);
+    }
+  };
   const first = samples[0];
   let dir = 0;
   if (samples.length > 1) dir = Math.atan2(samples[1].y - first.y, samples[1].x - first.x);
-  out.push({ x: first.x, y: first.y, r: jit(first.r), a: first.a, rot: tip.follow ? dir + base : base });
+  emit(first.x, first.y, first.r, first.a, tip.follow ? dir + base : base);
   let carry = 0; // distância andada desde o último carimbo
   for (let i = 1; i < samples.length; i++) {
     const p = samples[i - 1], q = samples[i];
@@ -290,8 +333,8 @@ export function dabsAlong(samples: { x: number; y: number; r: number; a: number 
       if (need > left) { carry += left; break; }
       t += need / seg;
       carry = 0;
-      const rr = p.r + (q.r - p.r) * t;
-      out.push({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t, r: jit(rr), a: p.a + (q.a - p.a) * t, rot: tip.follow ? dir + base : base });
+      const r2 = p.r + (q.r - p.r) * t;
+      emit(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t, r2, p.a + (q.a - p.a) * t, tip.follow ? dir + base : base);
     }
   }
   return out;

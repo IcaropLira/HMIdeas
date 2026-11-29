@@ -8,6 +8,7 @@ import { FigureSpec, cleanFigure } from "./figures";
 import { BlockSpec, cleanBlock } from "./blocks";
 import { PageSize, cleanPageSize } from "./pageSize";
 
+import { cleanAssets } from "./assets";
 export type ID = string;
 
 /** Ponto de tinta em coordenadas do MUNDO (não da tela). */
@@ -45,7 +46,15 @@ export interface StrokeDyn {
   /** Ponta: fita vetorial (padrão) ou carimbos. */
   render?: "ribbon" | "dab";
   /** Carimbos: espaçamento, dureza, fluxo, arredondamento, ângulo, girar com o traço, variação de tamanho. */
-  tip?: { spacing: number; hardness: number; flow: number; roundness: number; angle: number; follow: boolean; jitter: number };
+  tip?: {
+    spacing: number; hardness: number; flow: number; roundness: number; angle: number; follow: boolean; jitter: number;
+    /** 0.20: ponta de imagem (id de recurso), giro aleatório, spray e variação de cor (ver core/engine.ts DabTip). */
+    image?: string; rotRandom?: number; scatter?: number; count?: number; hueJ?: number; satJ?: number; valJ?: number;
+  };
+  /** 0.20: textura de papel aplicada ao traço (id de recurso, escala, intensidade 0..1). */
+  texture?: { id: string; scale: number; density: number };
+  /** 0.20: traço-borracha (motor de pincel): apaga o que está EMBAIXO dele na mesma camada. */
+  erase?: boolean;
   /** Pressão → opacidade dos carimbos (0..1). */
   pressureOpacity?: number;
 }
@@ -490,6 +499,8 @@ export interface HirakuDoc {
   version: 1;
   pages: Page[];
   meta?: DocMeta;
+  /** 0.20: recursos binários (pontas de pincel, texturas): id → data URL. Ver core/assets.ts. */
+  assets?: Record<string, string>;
 }
 
 export const newId = (): ID => crypto.randomUUID();
@@ -692,6 +703,7 @@ export function normalizeDoc(raw: unknown): HirakuDoc {
       transparent: p.transparent === true ? true : undefined,
     })),
     ...(cleanDocMeta(d.meta) ? { meta: cleanDocMeta(d.meta) } : {}),
+    ...(cleanAssets(d.assets) ? { assets: cleanAssets(d.assets) } : {}),
   };
 }
 

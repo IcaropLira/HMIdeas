@@ -114,7 +114,9 @@ export function thumbViewBox(paths: ThumbPath[]): string {
 }
 
 export const pageThumb = (page: Page) => {
-  const paths = visibleElements(page).map(thumbPath);
+  // traço-borracha (0.20): na miniatura, pinta com a cor da folha por cima (aproximação barata)
+  const bg = safeColor(page.background, "#FFFFFF");
+  const paths = visibleElements(page).map((e) => (e.type === "stroke" && e.dyn?.erase ? { ...thumbPath({ ...e, dyn: { ...e.dyn, erase: undefined } }), stroke: bg, alpha: 1 } : thumbPath(e)));
   // caderno com páginas: a miniatura mostra a folha inteira, na proporção dela
   return { paths, viewBox: page.size ? `0 0 ${page.size.w} ${page.size.h}` : thumbViewBox(paths) };
 };

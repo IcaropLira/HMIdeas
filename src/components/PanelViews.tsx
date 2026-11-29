@@ -28,6 +28,7 @@ const TYPE_LABEL: Record<string, string> = {
 };
 
 export function elementLabel(e: HirakuElement): string {
+  if (e.type === "stroke" && e.dyn?.erase) return "Borracha";
   if (e.type === "text") return `“${e.text.split("\n")[0].slice(0, 28)}”`;
   if (e.type === "node") return `${e.vertex ? "Vértice" : "Nó"} “${e.text.slice(0, 24)}”`;
   if (e.type === "frame") return `Quadro “${e.title.slice(0, 24)}”`;

@@ -1,3 +1,4 @@
+import { ERASER_MODES } from "../core/store";
 import { FavPens } from "./FavPens";
 import { BlockTiles } from "./BlockGallery";
 import { Fragment, MouseEvent as ReactMouseEvent, ReactNode, useEffect, useRef, useState } from "react";
@@ -212,6 +213,9 @@ export function Toolbar() {
     eraser: <ToolGroupBtn group="eraser" label="Borracha" items={[
       { id: "stroke", label: "Borracha de traço inteiro", icon: ICON.eraser, cmd: "tool.eraser", active: t.tool === "eraser" && t.eraserMode === "stroke", run: () => { t.setTool("eraser"); t.set({ eraserMode: "stroke" }); } },
       { id: "pixel", label: "Borracha de pixel (só o trecho)", icon: ICON.eraserPx, cmd: "tool.eraserMode", active: t.tool === "eraser" && t.eraserMode === "pixel", run: () => { t.setTool("eraser"); t.set({ eraserMode: "pixel" }); } },
+      { id: "brush", label: "Borracha de pincel (apaga na camada)", icon: ICON.eraserPx, active: t.tool === "eraser" && t.eraserMode === "brush", run: () => { t.setTool("eraser"); t.set({ eraserMode: "brush" }); } },
+      { id: "soft", label: "Goma suave", icon: ICON.eraser, active: t.tool === "eraser" && t.eraserMode === "soft", run: () => { t.setTool("eraser"); t.set({ eraserMode: "soft" }); } },
+      { id: "intersect", label: "Apagar até a interseção", icon: ICON.eraserPx, active: t.tool === "eraser" && t.eraserMode === "intersect", run: () => { t.setTool("eraser"); t.set({ eraserMode: "intersect" }); } },
     ]} />,
     laser: <ToolGroupBtn group="laser" label="Laser" items={[ti("laser", "Ponteiro laser", ICON.laser), ti("laserpen", "Caneta laser", ICON.laserpen)]} />,
     pens: <FavPens compact />,
@@ -344,12 +348,13 @@ export function Toolbar() {
       {panel === "eraser" && (
         <div className="panel" role="dialog" aria-label="Borracha">
           <div className="row" role="radiogroup" aria-label="Modo da borracha">
-            <button role="radio" aria-checked={t.eraserMode === "stroke"} className={t.eraserMode === "stroke" ? "chip on" : "chip"} onClick={() => t.set({ eraserMode: "stroke" })}>Traço inteiro</button>
-            <button role="radio" aria-checked={t.eraserMode === "pixel"} className={t.eraserMode === "pixel" ? "chip on" : "chip"} onClick={() => t.set({ eraserMode: "pixel" })}>Só o trecho (pixel)</button>
+            {ERASER_MODES.map(([v, l, hint]) => (
+              <button key={v} role="radio" aria-checked={t.eraserMode === v} title={hint} className={t.eraserMode === v ? "chip on" : "chip"} onClick={() => t.set({ eraserMode: v })}>{l}</button>
+            ))}
           </div>
           <label className="slider">
             <span>Tamanho</span>
-            <input type="range" min={10} max={80} step={2} value={t.eraserSize} onChange={(e) => t.set({ eraserSize: +e.target.value })} />
+            <input type="range" min={4} max={300} step={2} value={t.eraserSize} onChange={(e) => t.set({ eraserSize: +e.target.value })} />
             <output>{t.eraserSize}px</output>
           </label>
           <div className="row" role="radiogroup" aria-label="Pressão da caneta">

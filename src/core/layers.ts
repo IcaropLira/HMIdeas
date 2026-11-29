@@ -35,6 +35,8 @@ export function interactiveElements(page: Page): HirakuElement[] {
     ? page.elements.filter((e) => !off.has(layerIdOf(page, e)) && !(flagged && (isLockedEl(page, e) || isHiddenEl(page, e))))
     : page.elements;
   if (isolated) { const iso = isolated; out = out.filter((e) => iso.has(e.id)); }
+  // traços-borracha (0.20) não são objetos: não se selecionam nem se apagam
+  if (out.some(isEraseStroke)) out = out.filter((e) => !isEraseStroke(e));
   interactiveCache.set(page, out);
   return out;
 }
@@ -150,3 +152,6 @@ export function activeLayerId(page: Page): ID {
   if (want && page.layers.some((l) => l.id === want)) return want;
   return page.layers[page.layers.length - 1]?.id ?? "";
 }
+
+/** Traço da borracha de pincel (apaga o que está embaixo na camada). */
+export const isEraseStroke = (e: HirakuElement): boolean => e.type === "stroke" && !!e.dyn?.erase;

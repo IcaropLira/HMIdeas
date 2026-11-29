@@ -1903,3 +1903,6 @@ html.doc-gray .canvas-host canvas { filter: grayscale(1); }
 .lcol::after { content: ""; position: absolute; inset: -11px; } /* alvo de toque ≥ 44 px */
 .lcol.none { background: repeating-linear-gradient(135deg, var(--surface) 0 3px, var(--line) 3px 4px); border-color: var(--line); }
 .lcol.on { border-color: var(--ink); box-shadow: 0 0 0 2px var(--surface) inset; }
+
+/* ---------- Pincéis do Clip Studio (0.20) ---------- */
+.brush-group-title { margin: 10px 2px 4px; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-soft); }

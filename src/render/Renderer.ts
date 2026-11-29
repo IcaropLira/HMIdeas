@@ -1,6 +1,7 @@
 // Renderização com PixiJS (WebGL). Só DESENHA o modelo; nunca altera o documento.
 // Camadas (de baixo para cima): papel (tela) → mundo [elementos + ao vivo] → seleção (tela) → cursor (tela).
 import { AlphaFilter, Application, Container, Graphics, Matrix, Text, Sprite, Texture, TilingSprite } from "pixi.js";
+import { onTextureReady } from "./assetTextures";
 import { CLIP_BLEND, needsBackBuffer, pixiBlend } from "./blendModes";
 import { clipUnits } from "../core/layerPro";
 import { Camera, defaultCamera } from "../core/camera";
@@ -134,6 +135,7 @@ export class Renderer {
     this.checker = new TilingSprite({ texture: checkerTexture(), width: 1, height: 1 });
     this.checker.visible = false;
     this.app.stage.addChild(this.sheetLayer, this.checker, this.paperMask, this.paperLayer, this.world, this.selLayer, this.overlay, this.laserLayer);
+    onTextureReady(() => this.repaintPendingInk());
     // Desenho sob demanda: tira o render automático do Pixi e decide no `frame`.
     this.app.ticker.remove(this.app.render, this.app);
     this.freezeSprite.visible = false;
@@ -297,6 +299,7 @@ export class Renderer {
         if (el.parentId) kids.set(el.parentId, (kids.get(el.parentId) ?? 0) + 1);
       }
     }
+    const eraseIn = new Set<{ root: Container }>();
     for (let i = 0; i < elements.length; i++) {
       const el = elements[i];
       alive.add(el.id);
@@ -317,6 +320,7 @@ export class Renderer {
       }
       // camada certa (o elemento pode ter mudado de camada) e ordem dentro dela (trazer para frente/enviar para trás)
       const box = boxOf(el);
+      if (el.type === "stroke" && el.dyn?.erase) eraseIn.add(box);
       const parent = el.type === "frame" ? box.frames : box.committed;
       if (n.g.parent !== parent) parent.addChild(n.g);
       if (n.g.zIndex !== i) n.g.zIndex = i;
@@ -324,6 +328,8 @@ export class Renderer {
       const vis = !hidden.has(el.id) && el.id !== this.hiddenId;
       if (n.g.visible !== vis) n.g.visible = vis;
     }
+    // borracha de pincel (0.20): a camada que tem traços-borracha é desenhada à parte, senão o "apagar" furaria o papel
+    for (const b of boxes.values()) this.isolate(b.root, eraseIn.has(b) || (this.eraseLiveBox === b));
     for (const [id, n] of this.nodes) {
       if (!alive.has(id)) {
         n.g.destroy({ children: true });
@@ -332,6 +338,15 @@ export class Renderer {
       }
     }
   }
+
+  private isolateFilter = new AlphaFilter({ alpha: 1 });
+  private isolate(c: Container, on: boolean) {
+    const has = !!c.filters && (c.filters as unknown[]).includes(this.isolateFilter);
+    if (on === has) return;
+    c.filters = on ? [this.isolateFilter] : null;
+  }
+  /** Camada onde a borracha de pincel está apagando ao vivo (o traço ao vivo vai para dentro dela). */
+  private eraseLiveBox: { root: Container; committed: Container } | null = null;
 
   /** Cria/remove/ordena os contêineres das camadas e aplica visibilidade e opacidade. */
   private syncLayers(layers: Layer[]) {
@@ -783,6 +798,14 @@ export class Renderer {
   }
 
   /** Redesenha tudo que tem texto (as fontes embutidas terminaram de carregar). */
+  /** Traços que usaram ponta/textura de imagem antes de ela carregar (0.20). */
+  repaintPendingInk() {
+    for (const n of this.nodes.values()) {
+      if (n.g instanceof InkNode && n.g.pendingAsset) this.paint(n.g, n.el, n);
+    }
+    if (this.liveStyle && this.liveInk.pendingAsset && this.pendingLivePoints) this.liveDirty = true;
+  }
+
   repaintText() {
     for (const n of this.nodes.values()) {
       const t = n.el.type;
@@ -864,8 +887,18 @@ export class Renderer {
   // ---------------- pré-visualização ao vivo ----------------
   // Refaz só o contorno do traço/forma EM ANDAMENTO (custo proporcional a ele, não à página).
 
-  beginLive(style: InkStyle) {
-    this.freeze();
+  beginLive(style: InkStyle, layerId?: string) {
+    const erase = !!style.dyn?.erase;
+    if (erase) {
+      // apagar ao vivo: o traço entra NA camada (isolada) para furar só o que está nela; sem página congelada
+      const box = this.layerBox.get(layerId ?? "") ?? this.layerBox.values().next().value ?? null;
+      if (box) {
+        this.eraseLiveBox = box;
+        this.isolate(box.root, true);
+        this.liveInk.zIndex = 1e9;
+        box.committed.addChild(this.liveInk);
+      }
+    } else this.freeze();
     this.live.clear();
     this.liveInk.setStroke([], style); // só aplica cor/opacidade/mistura
     this.liveStyle = style;
@@ -891,6 +924,10 @@ export class Renderer {
 
   endLive() {
     this.unfreeze();
+    if (this.eraseLiveBox) {
+      this.eraseLiveBox = null;
+      this.world.addChild(this.liveInk);
+    }
     this.live.clear();
     this.live.alpha = 1;
     this.live.blendMode = "normal";

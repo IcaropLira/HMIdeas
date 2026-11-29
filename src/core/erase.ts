@@ -126,3 +126,73 @@ export function eraseStep(
   }
   return { elements: changed ? out : elements, removedIds };
 }
+
+// ---------------- apagar até a interseção (0.20, como no Clip Studio) ----------------
+
+/** Parâmetro (índice do segmento + t) dos cruzamentos do traço `pts` com as polilinhas `others`. */
+function crossings(pts: InkPoint[], others: InkPoint[][]): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1];
+    const minX = Math.min(a.x, b.x), maxX = Math.max(a.x, b.x), minY = Math.min(a.y, b.y), maxY = Math.max(a.y, b.y);
+    for (const o of others) {
+      for (let j = 0; j < o.length - 1; j++) {
+        const c = o[j], d = o[j + 1];
+        if (Math.max(c.x, d.x) < minX || Math.min(c.x, d.x) > maxX || Math.max(c.y, d.y) < minY || Math.min(c.y, d.y) > maxY) continue;
+        const r = segX(a, b, c, d);
+        if (r !== null) out.push(i + r);
+      }
+    }
+  }
+  return out.sort((x, y) => x - y);
+}
+
+function segX(a: InkPoint, b: InkPoint, c: InkPoint, d: InkPoint): number | null {
+  const rx = b.x - a.x, ry = b.y - a.y, sx = d.x - c.x, sy = d.y - c.y;
+  const den = rx * sy - ry * sx;
+  if (Math.abs(den) < 1e-9) return null;
+  const t = ((c.x - a.x) * sy - (c.y - a.y) * sx) / den;
+  const u = ((c.x - a.x) * ry - (c.y - a.y) * rx) / den;
+  return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? t : null;
+}
+
+const pointAt = (pts: InkPoint[], k: number): InkPoint => {
+  const i = Math.min(pts.length - 2, Math.max(0, Math.floor(k)));
+  return lerpPt(pts[i], pts[i + 1], k - i);
+};
+
+/** Trecho [k0, k1] da polilinha (parâmetros contínuos). */
+function slicePts(pts: InkPoint[], k0: number, k1: number): InkPoint[] {
+  if (k1 <= k0) return [];
+  const out = [pointAt(pts, k0)];
+  for (let i = Math.floor(k0) + 1; i <= Math.floor(k1) && i < pts.length; i++) if (i > k0 && i < k1) out.push(pts[i]);
+  out.push(pointAt(pts, k1));
+  return out;
+}
+
+/**
+ * Apaga o trecho do traço entre os dois cruzamentos com OUTROS traços mais próximos do ponto tocado (cx, cy).
+ * Sem cruzamentos, apaga o traço inteiro. Devolve os pedaços que sobram (null = não tocou).
+ */
+export function eraseToIntersection(el: StrokeElement, cx: number, cy: number, radius: number, others: StrokeElement[]): StrokeElement[] | null {
+  if (!elementHit(el, cx, cy, radius)) return null;
+  const pts = el.points;
+  if (pts.length < 2) return [];
+  // ponto do traço mais perto do toque
+  let best = 0, bd = Infinity;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1];
+    const dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy;
+    const t = L ? Math.max(0, Math.min(1, ((cx - a.x) * dx + (cy - a.y) * dy) / L)) : 0;
+    const d = (a.x + dx * t - cx) ** 2 + (a.y + dy * t - cy) ** 2;
+    if (d < bd) { bd = d; best = i + t; }
+  }
+  const xs = crossings(pts, others.filter((o) => o.id !== el.id).map((o) => o.points));
+  let lo = -1, hi = -1;
+  for (const k of xs) { if (k <= best) lo = k; else { hi = k; break; } }
+  const end = pts.length - 1;
+  const pieces: StrokeElement[] = [];
+  if (lo > 0) pieces.push({ ...el, id: el.id, points: slicePts(pts, 0, lo), openEnd: true });
+  if (hi >= 0 && hi < end) pieces.push({ ...el, id: pieces.length ? newId() : el.id, points: slicePts(pts, hi, end), openStart: true, openEnd: el.openEnd });
+  return pieces.filter((p) => p.points.length >= 2);
+}

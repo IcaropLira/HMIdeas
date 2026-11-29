@@ -2332,3 +2332,23 @@ html.no-anim .hm-tip { animation: none; }
 .nb-tpl-art { color: var(--ink-soft); }
 .nb-newcard .nb-tpl-art svg, .nb-newcard:hover .nb-tpl-art svg { width: 30px; height: 30px; box-shadow: none; border-radius: 0; transform: none; background: none; }
 .nb-newcard.tpl:hover .nb-tpl-art { color: var(--accent); }
+
+/* ---- barra de páginas recolhível (0.29): aberta, cabeçalho com abas + recolher; recolhida, faixa fina ---- */
+.side-head { display: flex; align-items: center; gap: 4px; margin: 8px 6px 0 8px; }
+.side-head .side-tabs, body[data-pills="off"] .sidebar .side-head .side-tabs, body[data-pills="on"] .sidebar .side-head .side-tabs { flex: 1; margin: 0; }
+.side-collapse { flex: none; color: var(--ink-soft); }
+.side-collapse:hover { color: var(--ink); }
+body[data-sidebar="collapsed"] { --side: 56px; }
+.sidebar.collapsed { width: 44px; align-items: center; padding: 6px 0; gap: 2px; overflow-y: auto; }
+.sidebar.collapsed .btn.sm { min-width: 34px; width: 34px; padding: 0; }
+.side-sep { width: 22px; height: 1px; margin: 4px 0; background: var(--line); flex: none; }
+.side-count { display: grid; justify-items: center; line-height: 1.1; padding: 2px 0; font-variant-numeric: tabular-nums; }
+.side-count b { font-size: 13px; font-weight: 600; }
+.side-count small { font-size: 10.5px; color: var(--ink-soft); }
+.side-count small::before { content: "de "; }
+@media (min-width: 761px) {
+  body[data-pills="off"][data-sidebar="collapsed"] { --side: 40px; }
+  body[data-pills="off"] .sidebar.collapsed { width: 40px; }
+}
+@media (max-width: 760px) { body[data-sidebar="collapsed"] { --side: 0px; } }
+@media (pointer: coarse) { .sidebar.collapsed .btn.sm { width: 40px; min-width: 40px; height: 40px; } .sidebar.collapsed { width: 52px; } }

@@ -141,6 +141,9 @@ HM Ideas é um app próprio de quadro branco + caderno de anotações com caneta
 - [x] 0.24 (Camadas 2): pastas de camadas (visível/trava/opacidade da pasta, abrir/fechar, arrastar para dentro), máscara de camada,
   travar transparência, camada de referência; recorte voltou a funcionar com traços (herança do modo de mesclagem)
 - [ ] 0.24: miniaturas da página ainda ignoram máscara/transparência travada; modo de mesclagem da pasta (hoje "passar")
+- [x] 0.25 (Deformar): perspectiva, distorcer e malha (2×2 a 6×6) sobre a seleção; ferramenta Liquify (empurrar, inflar, contrair,
+  girar, alisar) em traços e linhas
+- [ ] 0.25: formas/textos/imagens só acompanham pela caixa (não curvam); deformar imagens de verdade (malha com textura)
 - [ ] M3: **Reconhecimento de formas, escrita→texto, busca em manuscrito**, templates, adesivos, áudio
 
 ## Brushes (pincéis)
@@ -707,3 +710,19 @@ O dono NÃO baixa zip a cada mudança. Ele aplica **patches** com `npm run patch
 - UI: `LayersPanel` (linhas de pasta com olho/abrir/renomear/trava/desfazer; arrastar camada sobre pasta ou outra camada; seletor "Pasta" e
   opacidade da pasta nas propriedades; botões Nova pasta, Máscara, Travar transparência, Referência), `layerActions` e comandos
   `layer.folder`, `layer.mask`, `layer.alphaLock` (Alt+Shift+L), `layer.reference` (menu Camada).
+
+### Deformar e liquify (0.25)
+- `core/warp.ts` (puro): mapas `perspectiveMap` (homografia retângulo→quadrilátero), `bilinearMap` (distorcer), `meshGrid`/`meshMap`
+  (bilinear por célula), `densify` (pontos extras nos trechos longos, interpola a pressão), `warpElement` (traços e linhas: pontos mapeados,
+  curvas ganham pontos, setas soltam as ligações; caixas: bbox dos 4 cantos mapeados; texto: só a âncora), `warpBox`, liquify
+  (`liquifyPoints`/`liquifyElement`: empurrar/inflar/contrair/girar/alisar com queda suave; densifica perto do pincel; fora do alcance
+  devolve o MESMO objeto, para o chamador saber que nada mudou).
+- `components/warpActions.ts`: `useWarp` (fora do desfazer: tipo, grade, caixa, alças, ids, documento de antes). A prévia SEMPRE recalcula a
+  partir do documento de antes (`previewWarp`, sem acumular erro); `applyWarp` = `endPreview` (um passo), `cancelWarp` = `cancelPreview`.
+  Ao entrar a seleção some (a moldura atrapalhava as alças) e volta ao sair. Trocar de página aplica; abrir outro caderno só sai do modo.
+- Render: `Renderer.setWarpOverlay` (contorno/grade + alças quadradas em coordenadas do mundo; redesenha em `setCamera`).
+- `CanvasView`: com o modo ativo, o primeiro `drawStart` só procura uma alça (as ferramentas ficam paradas); Shift trava H/V.
+  Ferramenta `liquify` (Shift+W): cada amostra aplica o pincel aos elementos tocáveis (`interactiveElements`) com `previewElements`; o gesto
+  inteiro vira um passo (`endPreview`). Cursor = círculo da borracha.
+- UI: `WarpBar` (tipos em ícones, grade, recomeçar, cancelar/Esc, aplicar/Enter), opções do Liquify (modos em ícones, tamanho 20–400 px,
+  força), comandos `obj.warp` (Ctrl+Alt+D), `obj.warpMesh`, `tool.liquify`; menu Objeto e menu ⋯ da barra contextual.

@@ -21,7 +21,7 @@ const MENUS: { label: string; items: () => Item[] }[] = [
   { label: "Exibir", items: () => ["view.zoomIn", "view.zoomOut", "view.zoom100", "view.fitAll", "view.fitSel", "-", "view.snapGrid", "text.toggle", "view.smartGuides", "ruler.snap", "ruler.clear", "-",
     "view.rotLeft", "view.rotRight", "view.rotReset", "view.flip", "-", "view.pages", "view.menubar", "view.optionsbar", "view.statusbar", "view.pills", "-", "view.focus"] },
   { label: "Inserir", items: () => ["insert.library", "insert.templates", "insert.mapTemplates", "-", "insert.sticky", "insert.todo", "insert.table", "insert.card", "insert.pageBlock", "-", "file.attach", "tool.text", "tool.mindmap", "tool.frame"] },
-  { label: "Objeto", items: () => ["obj.group", "obj.ungroup", "obj.release", "-", "obj.enter", "obj.exit", "-", "obj.lock", "obj.unlockAll", "obj.hide", "obj.showAll", "-", "obj.frame", "obj.edit", "obj.connect"] },
+  { label: "Objeto", items: () => ["obj.group", "obj.ungroup", "obj.release", "-", "obj.enter", "obj.exit", "-", "obj.lock", "obj.unlockAll", "obj.hide", "obj.showAll", "-", "obj.warp", "obj.warpMesh", "-", "obj.frame", "obj.edit", "obj.connect"] },
   { label: "Camada", items: () => ["layer.new", "layer.duplicate", "layer.viaCopy", "layer.viaCut", "-", "layer.clip", "layer.mask", "layer.alphaLock", "layer.reference", "layer.folder", "layer.solo", "-",
     "layer.mergeDown", "layer.mergeVisible", "layer.flatten", "-", "layer.blendNext", "layer.blendPrev", "layer.above", "layer.below", "-", "panel.layers"] },
   { label: "Organizar", items: () => [

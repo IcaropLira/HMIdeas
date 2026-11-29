@@ -1,6 +1,8 @@
 // Renderização com PixiJS (WebGL). Só DESENHA o modelo; nunca altera o documento.
 // Camadas (de baixo para cima): papel (tela) → mundo [elementos + ao vivo] → seleção (tela) → cursor (tela).
-import { AlphaFilter, Application, Container, Graphics, Matrix, Text, Sprite, Texture, TilingSprite } from "pixi.js";
+import type { TipOutline } from "./tipCursor";
+import { Snapshot, sceneChanged, setActiveRenderer } from "./sceneRegistry";
+import { AlphaFilter, Application, Container, Graphics, Matrix, Rectangle, Text, Sprite, Texture, TilingSprite } from "pixi.js";
 import { onTextureReady } from "./assetTextures";
 import { CLIP_BLEND, needsBackBuffer, pixiBlend } from "./blendModes";
 import { clipUnits } from "../core/layerPro";
@@ -14,7 +16,7 @@ import { linearPath, pathMidpoint } from "../core/linear";
 import { decimateForPreview } from "../core/ink";
 import { MARGIN_COLOR, PaperLayer, autoLineColor, drawPaperPattern, layerAlpha } from "../core/paper";
 import { paintFrame, paintNode } from "./mindDraw";
-import { InkNode, InkStyle, drawStrokeElement } from "./strokeDraw";
+import { InkNode, InkStyle, drawStrokeElement, setInkRenderer, setInkZoom } from "./strokeDraw";
 import { clampPage, clampScroll, fitContain, parseYouTube, scrollLayout, visiblePages, youtubeThumb } from "../core/embed";
 import { useEmbedView } from "../core/embedView";
 import { clearImageTextures, loadImageTexture, peekImageTexture } from "./imageTexture";
@@ -170,9 +172,15 @@ export class Renderer {
         for (let i = 0; i < this.copyFns.length; i++) (this.liveCopies.children[i] as InkNode).setStroke(pts.map(this.copyFns[i]), this.liveStyle);
         this.dirty = true;
       }
+      // leitura da cor do papel (pincel que mistura): precisa de um quadro desenhado NESTE tique
+      const picking = this.picks.length > 0;
+      if (picking) this.dirty = true;
       this.frame();
+      if (picking) this.flushPicks();
     });
     this.ready = true;
+    setActiveRenderer(this);
+    setInkRenderer(this.app.renderer as never);
   }
 
   // ---------------- câmera e papel ----------------
@@ -182,6 +190,7 @@ export class Renderer {
     this.cam = cam;
     this.world.position.set(cam.x, cam.y);
     this.world.scale.set(cam.zoom);
+    setInkZoom(cam.zoom);
     this.sheetLayer.position.set(cam.x, cam.y);
     this.sheetLayer.scale.set(cam.zoom);
     this.drawPaper();
@@ -394,7 +403,7 @@ export class Renderer {
       // travar transparência (0.24): só pinta onde a camada já tem conteúdo embaixo (source-atop dentro da camada isolada)
       const lockBlend = el.alphaLock ? CLIP_BLEND : "normal";
       if (el.alphaLock) { eraseIn.add(box); anyLock = true; }
-      if (el.type === "stroke" && el.dyn?.effect) anyLock = true; // desfocar/esfumar lê o que está embaixo (back buffer)
+      if (el.type === "stroke" && (el.dyn?.effect || needsBackBuffer(el.dyn?.blend))) anyLock = true; // desfocar/esfumar lê o que está embaixo (back buffer)
       if (n.g.blendMode !== lockBlend && (el.alphaLock || n.g.blendMode === CLIP_BLEND)) n.g.blendMode = lockBlend;
       const parent = el.type === "frame" ? box.frames : box.committed;
       if (n.g.parent !== parent) parent.addChild(n.g);
@@ -406,6 +415,7 @@ export class Renderer {
     // borracha de pincel (0.20): a camada que tem traços-borracha é desenhada à parte, senão o "apagar" furaria o papel
     for (const b of boxes.values()) this.isolate(b.root, eraseIn.has(b) || (this.eraseLiveBox === b));
     if (anyLock) this.needBackBuffer();
+    sceneChanged();
     for (const [id, n] of this.nodes) {
       if (!alive.has(id)) {
         n.g.destroy({ children: true });
@@ -973,7 +983,7 @@ export class Renderer {
   beginLive(style: InkStyle, layerId?: string, alphaLock = false) {
     const erase = !!style.dyn?.erase || alphaLock;
     this.liveInk.blendMode = alphaLock && !style.dyn?.erase ? CLIP_BLEND : "normal";
-    if (alphaLock || style.dyn?.effect) this.needBackBuffer();
+    if (alphaLock || style.dyn?.effect || needsBackBuffer(style.dyn?.blend)) this.needBackBuffer();
     if (erase) {
       // apagar ao vivo: o traço entra NA camada (isolada) para furar só o que está nela; sem página congelada
       const box = this.layerBox.get(layerId ?? "") ?? this.layerBox.values().next().value ?? null;
@@ -1262,18 +1272,105 @@ export class Renderer {
     if (changed && this.ready) this.applySheet();
   }
 
-  /** Cursor do pincel: círculo do tamanho do traço (tela), na cor da caneta. */
-  drawBrushCursor(sx: number, sy: number, radius: number, color: string) {
+  /**
+   * Cursor do pincel: o contorno REAL da ponta (forma, imagem, proporção e ângulo; 0.30) do tamanho do traço na tela,
+   * em duas cores (escura + clara) para aparecer em qualquer fundo. Ponta pequena demais vira uma mira.
+   */
+  drawBrushCursor(sx: number, sy: number, radius: number, color: string, outline?: TipOutline | null, eraser = false) {
     const r = Math.max(1.5, radius);
-    this.overlay.clear().circle(sx, sy, r).stroke({ width: 1, color, alpha: 0.9 }).circle(sx, sy, r + 1).stroke({ width: 1, color: "#FFFFFF", alpha: 0.6 });
+    const g = this.overlay.clear();
+    const dark = eraser ? LINE : color;
+    if (r < 3) {
+      // mira: a ponta some sob a caneta
+      for (const [w, c, a] of [[3, "#FFFFFF", 0.7], [1, dark, 0.95]] as const) {
+        g.moveTo(sx - 7, sy).lineTo(sx - 3, sy).moveTo(sx + 3, sy).lineTo(sx + 7, sy)
+          .moveTo(sx, sy - 7).lineTo(sx, sy - 3).moveTo(sx, sy + 3).lineTo(sx, sy + 7).stroke({ width: w, color: c, alpha: a });
+      }
+      g.circle(sx, sy, r).stroke({ width: 1, color: dark, alpha: 0.9 });
+      return;
+    }
+    if (eraser) g.circle(sx, sy, r).fill({ color: "#FFFFFF", alpha: 0.18 });
+    if (!outline) {
+      g.circle(sx, sy, r).stroke({ width: 1, color: dark, alpha: 0.9 }).circle(sx, sy, r + 1).stroke({ width: 1, color: "#FFFFFF", alpha: 0.6 });
+      return;
+    }
+    const cos = Math.cos(outline.angle), sin = Math.sin(outline.angle);
+    const kx = 2 * r * (outline.flipX ? -1 : 1), ky = 2 * r * outline.roundness * (outline.flipY ? -1 : 1);
+    const tf = (x: number, y: number): [number, number] => { const px = x * kx, py = y * ky; return [sx + px * cos - py * sin, sy + px * sin + py * cos]; };
+    const path = () => {
+      const s = outline.seg;
+      if (!s) {
+        // elipse (ponta redonda achatada)
+        for (let i = 0; i <= 48; i++) { const a = (i / 48) * Math.PI * 2; const [x, y] = tf(Math.cos(a) * 0.5, Math.sin(a) * 0.5); if (i) g.lineTo(x, y); else g.moveTo(x, y); }
+        return;
+      }
+      for (let i = 0; i < s.length; i += 4) { const [x0, y0] = tf(s[i], s[i + 1]); const [x1, y1] = tf(s[i + 2], s[i + 3]); g.moveTo(x0, y0).lineTo(x1, y1); }
+    };
+    path(); g.stroke({ width: 2.5, color: "#FFFFFF", alpha: 0.55 });
+    path(); g.stroke({ width: 1, color: dark, alpha: 0.95 });
+    g.circle(sx, sy, 0.8).fill({ color: dark, alpha: 0.8 });
   }
 
   hideEraserCursor() {
     this.overlay.clear();
   }
 
+  private picks: { x: number; y: number; cb: (c: number) => void }[] = [];
+  /** Cor do que está pintado no ponto (px de TELA), entregue depois do próximo quadro (0xRRGGBB, média 3×3). */
+  samplePaper(sx: number, sy: number, cb: (c: number) => void) {
+    if (this.picks.length < 64) this.picks.push({ x: sx, y: sy, cb });
+  }
+  private flushPicks() {
+    const list = this.picks.splice(0);
+    const gl = (this.app.renderer as unknown as { gl?: WebGL2RenderingContext }).gl;
+    // só lê a tela de verdade (se outro alvo ficou preso, desiste em vez de atrapalhar o estado do Pixi)
+    if (!gl || gl.getParameter(gl.FRAMEBUFFER_BINDING) !== null) return;
+    const res = this.app.renderer.resolution, H = gl.drawingBufferHeight, W = gl.drawingBufferWidth;
+    const buf = new Uint8Array(36);
+    for (const p of list) {
+      const x = Math.round(p.x * res) - 1, y = H - Math.round(p.y * res) - 2;
+      if (x < 0 || y < 0 || x + 3 > W || y + 3 > H) continue;
+      gl.readPixels(x, y, 3, 3, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+      let r = 0, g = 0, b = 0;
+      for (let i = 0; i < 36; i += 4) { r += buf[i]; g += buf[i + 1]; b += buf[i + 2]; }
+      p.cb((Math.round(r / 9) << 16) | (Math.round(g / 9) << 8) | Math.round(b / 9));
+    }
+  }
+
+  /**
+   * Foto do que está desenhado (página inteira ou uma camada), na região `b` do mundo, até `max` px no lado maior.
+   * É o MESMO desenho da tela (carimbos, texturas, desfoque…), ao contrário das miniaturas em SVG (linha central).
+   */
+  snapshot(b: { x: number; y: number; w: number; h: number }, max: number, layerId?: string, fixed = false): Snapshot | null {
+    if (!this.ready || b.w <= 0 || b.h <= 0) return null;
+    const target = layerId ? this.layerBox.get(layerId)?.root : this.layerRoot;
+    if (!target) return null;
+    const mask = target.mask;
+    try {
+      target.mask = null; // o recorte da folha usa coordenadas da tela; na foto não faz falta
+      // a tinta pode passar das caixas dos elementos (pincel macio, spray): a foto cobre o que está desenhado de fato
+      let { x, y, w, h } = b;
+      if (!fixed) {
+        const lb = target.getLocalBounds();
+        if (lb.width > 0 && lb.height > 0) {
+          const x1 = Math.max(x + w, lb.x + lb.width), y1 = Math.max(y + h, lb.y + lb.height);
+          x = Math.min(x, lb.x); y = Math.min(y, lb.y); w = x1 - x; h = y1 - y;
+        }
+      }
+      const res = Math.max(0.02, Math.min(2, max / Math.max(w, h)));
+      const c = this.app.renderer.extract.canvas({ target, frame: new Rectangle(x, y, w, h), resolution: res }) as HTMLCanvasElement;
+      return { url: c.toDataURL("image/png"), x, y, w, h };
+    } catch {
+      return null;
+    } finally {
+      target.mask = mask;
+    }
+  }
+
   destroy() {
     if (!this.ready) return;
+    setActiveRenderer(null, this);
+    setInkRenderer(null);
     this.ready = false;
     clearTimeout(this.resTimer);
     this.app.destroy(false, { children: true });

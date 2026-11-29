@@ -13,16 +13,21 @@ import {
 import { selectActivePage, useDoc, useSel } from "../core/store";
 import { useUI } from "../core/ui";
 import { thumbPath, thumbViewBox } from "../render/svgThumb";
+import { unionBox, useSceneThumb } from "./sceneThumb";
 
 function LayerThumb({ layer }: { layer: Layer }) {
   const page = useDoc((s) => selectActivePage(s));
   const all = page.elements.map(thumbPath);
-  const vb = thumbViewBox(all);
+  const vb0 = thumbViewBox(all);
   const mine = elementsOfLayer(page, layer.id).map(thumbPath);
+  const [x, y, w, h] = vb0.split(" ").map(Number);
+  // foto da camada como aparece na tela (carimbos, texturas…); sem ela, o desenho simplificado
+  const shot = useSceneThumb(mine.length && w > 0 ? { x, y, w, h } : null, 96, layer.id, !!page.size);
+  const vb = unionBox(vb0, shot, !!page.size);
   return (
     <svg className="layer-thumb" viewBox={vb} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
       <rect x="-1e6" y="-1e6" width="2e6" height="2e6" fill={page.background} />
-      {mine.map((p, i) => (
+      {shot ? <image href={shot.url} x={shot.x} y={shot.y} width={shot.w} height={shot.h} preserveAspectRatio="none" /> : mine.map((p, i) => (
         <path key={i} d={p.d} fill={p.fill} stroke={p.stroke ?? "none"} strokeWidth={p.sw} strokeLinecap="round" strokeLinejoin="round" opacity={p.alpha} strokeDasharray={p.dash ?? undefined} />
       ))}
     </svg>

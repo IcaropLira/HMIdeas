@@ -8,6 +8,7 @@ import { TreeItem, Unit, objectTree, placeUnits, unitLeaves } from "../core/grou
 import { currentCtx, renameUnit, selectUnit, setUnitFlag, useGroupCtx } from "../core/groupActions";
 import { blockDef } from "../core/blocks";
 import { pageThumb } from "../render/svgThumb";
+import { unionBox, useSceneThumb } from "./sceneThumb";
 import { clampZoom } from "../core/camera";
 import { TEMPLATES, TEMPLATE_CATEGORIES } from "../core/templates";
 import { insertTemplate } from "./TemplateGallery";
@@ -307,7 +308,9 @@ export function NavigatorPanel() {
   const cam = useView((s) => s.camera);
   const thumb = useMemo(() => pageThumb(page), [page]);
   const ref = useRef<SVGSVGElement>(null);
-  const [vx, vy, vw, vh] = thumb.viewBox.split(" ").map(Number);
+  const [tx, ty, tw, th] = thumb.viewBox.split(" ").map(Number);
+  const shot = useSceneThumb(thumb.paths.length ? { x: tx, y: ty, w: tw, h: th } : null, 512, undefined, !!page.size);
+  const [vx, vy, vw, vh] = unionBox(thumb.viewBox, shot, !!page.size).split(" ").map(Number);
   const W = window.innerWidth, H = window.innerHeight;
   const view = { x: -cam.x / cam.zoom, y: -cam.y / cam.zoom, w: W / cam.zoom, h: H / cam.zoom };
   // a caixa da miniatura inclui a área visível, para o retângulo nunca sumir
@@ -329,7 +332,8 @@ export function NavigatorPanel() {
         onPointerDown={(e) => { (e.target as Element).setPointerCapture?.(e.pointerId); centerAt(e); }}
         onPointerMove={(e) => { if (e.buttons) centerAt(e); }} aria-label="Miniatura da página: clique ou arraste para ir até um lugar" role="img">
         {page.size && <rect x={0} y={0} width={page.size.w} height={page.size.h} fill="#fff" stroke="#0002" strokeWidth={bw / 300} />}
-        {thumb.paths.map((p, i) => (
+        {/* foto do quadro (igual à tela); sem ela, o desenho simplificado em SVG */}
+        {shot ? <image href={shot.url} x={shot.x} y={shot.y} width={shot.w} height={shot.h} preserveAspectRatio="none" /> : thumb.paths.map((p, i) => (
           <path key={i} d={p.d} fill={p.fill || "none"} stroke={p.stroke ?? "none"} strokeWidth={p.sw} strokeDasharray={p.dash ?? undefined} opacity={p.alpha} strokeLinecap="round" strokeLinejoin="round" />
         ))}
         <rect x={view.x} y={view.y} width={view.w} height={view.h} fill="var(--accent)" fillOpacity={0.08} stroke="var(--accent)" strokeWidth={bw / 160} />

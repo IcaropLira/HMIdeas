@@ -1,4 +1,6 @@
 // Modelo de dados do HM Ideas. Puro: sem Pixi, sem React.
+import type { BrushDynamics } from "./dynamics";
+import type { DabTip } from "./engine";
 // Tudo aqui é serializável em JSON e tratado como IMUTÁVEL.
 
 import { Recording, cleanRecordings } from "./study";
@@ -19,6 +21,11 @@ export interface InkPoint {
   y: number;
   /** Pressão normalizada 0..1 (mouse = 0.5). */
   p: number;
+  /** 0.30: inclinação da caneta em graus (−90..90), só quando há caneta com inclinação e o pincel usa o sensor. */
+  tx?: number;
+  ty?: number;
+  /** 0.30: cor do papel embaixo deste ponto (0xRRGGBB), só nos pincéis que misturam com o que já está pintado. */
+  c?: number;
 }
 
 /**
@@ -40,7 +47,8 @@ export interface StrokeDyn {
   taperStart: number;
   /** Curva da pressão: p^gamma (1 = linear; >1 exige mais força para engrossar). */
   gamma: number;
-  blend: "normal" | "multiply";
+  /** 0.30: qualquer modo de mesclagem (como as camadas); antes só normal/multiplicar. */
+  blend: LayerBlend;
   /** 0.17 (motores): curva da pressão, entrada (rampa por distância), velocidade → espessura com caneta. */
   curve?: "linear" | "soft" | "firm" | "s";
   rampIn?: number;
@@ -48,13 +56,13 @@ export interface StrokeDyn {
   /** Ponta: fita vetorial (padrão) ou carimbos. */
   render?: "ribbon" | "dab";
   /** Carimbos: espaçamento, dureza, fluxo, arredondamento, ângulo, girar com o traço, variação de tamanho. */
-  tip?: {
-    spacing: number; hardness: number; flow: number; roundness: number; angle: number; follow: boolean; jitter: number;
-    /** 0.20: ponta de imagem (id de recurso), giro aleatório, spray e variação de cor (ver core/engine.ts DabTip). */
-    image?: string; rotRandom?: number; scatter?: number; count?: number; hueJ?: number; satJ?: number; valJ?: number;
-  };
-  /** 0.20: textura de papel aplicada ao traço (id de recurso, escala, intensidade 0..1). */
-  texture?: { id: string; scale: number; density: number };
+  /** Ponta de carimbos (ver core/engine.ts DabTip): forma/imagem, dureza, fluxo, spray, cor, pincel duplo… */
+  tip?: DabTip;
+  /** 0.20: textura de papel aplicada ao traço (id de recurso, escala, intensidade 0..1). 0.30: giro (graus) e inverter. */
+  texture?: { id: string; scale: number; density: number; rotation?: number; invert?: boolean };
+  /** 0.30: sensores e curvas por parâmetro (ver core/dynamics.ts). Com elas, a opacidade vira o TETO do traço inteiro
+   *  (como no Photoshop) e o fluxo é o de cada carimbo. */
+  dynamics?: BrushDynamics;
   /** 0.20: traço-borracha (motor de pincel): apaga o que está EMBAIXO dele na mesma camada. */
   erase?: boolean;
   /** Traço de efeito (ferramenta Desfocar/Esfumar): não pinta tinta; desfoca ou arrasta o que está EMBAIXO dele.

@@ -7,22 +7,27 @@ import { usePageTemplates } from "../core/pageTemplateStore";
 import { elementBounds } from "../core/selection";
 import { useUI } from "../core/ui";
 import { pageThumb, safeColor } from "../render/svgThumb";
+import { unionBox, useSceneThumb } from "./sceneThumb";
 import { Icon } from "./Icon";
 
 /** Miniatura: só refaz quando os elementos (ou a cor) da página mudam. */
 const Thumb = memo(
-  function Thumb({ page }: { page: Page }) {
+  function Thumb({ page, live }: { page: Page; live?: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    const { paths, viewBox } = useMemo(() => pageThumb(page), [page.elements]);
+    const { paths, viewBox: vb0 } = useMemo(() => pageThumb(page), [page.elements]);
+    // página aberta: foto do quadro (igual à tela: carimbos, texturas…); as outras, o desenho simplificado
+    const [vx, vy, vw, vh] = vb0.split(" ").map(Number);
+    const shot = useSceneThumb(live && paths.length && vw > 0 ? { x: vx, y: vy, w: vw, h: vh } : null, 320, undefined, !!page.size);
+    const viewBox = unionBox(vb0, shot, !!page.size);
     return (
       <svg className="thumb" viewBox={viewBox} preserveAspectRatio="xMidYMid meet" style={{ background: safeColor(page.background, "#EDF0F4") }} aria-hidden="true">
-        {paths.map((p, i) => (
+        {shot ? <image href={shot.url} x={shot.x} y={shot.y} width={shot.w} height={shot.h} preserveAspectRatio="none" /> : paths.map((p, i) => (
           <path key={i} d={p.d} fill={p.fill} stroke={p.stroke ?? "none"} strokeWidth={p.sw} strokeDasharray={p.dash ?? undefined} strokeLinejoin="round" strokeLinecap="round" opacity={p.alpha < 1 ? p.alpha : undefined} />
         ))}
       </svg>
     );
   },
-  (a, b) => a.page.elements === b.page.elements && a.page.background === b.page.background,
+  (a, b) => a.page.elements === b.page.elements && a.page.background === b.page.background && a.live === b.live,
 );
 
 function RenameInput({ initial, onDone }: { initial: string; onDone: (value: string | null) => void }) {
@@ -286,7 +291,7 @@ export function Sidebar() {
             <button className="page-btn" onPointerDown={(e) => startDrag(e, p.id)}
               onClick={(e) => { if (swallow.current) { swallow.current = false; e.preventDefault(); return; } go(p.id); }}
               onDoubleClick={() => setEditing(p.id)} aria-current={p.id === activeId ? "page" : undefined} aria-label={`Página ${i + 1}: ${p.name}`}>
-              <Thumb page={p} />
+              <Thumb page={p} live={p.id === activeId} />
               {p.bookmark && <Ribbon color={p.bookmark} />}
               {p.size && p.size.w > p.size.h && <span className="pg-orient" title="Paisagem">⟲</span>}
             </button>

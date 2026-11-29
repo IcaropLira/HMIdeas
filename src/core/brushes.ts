@@ -4,8 +4,9 @@
 // Um traço guarda o `brush` (id) E uma fotografia da dinâmica (`dyn`, ver StrokeDyn em model.ts), então
 // ajustar ou apagar um brush aqui não reescreve o que já foi desenhado. Arquivos antigos (sem `brush`/`dyn`)
 // abrem como "pen" e usam os valores atuais do brush registrado.
-import { StrokeDyn } from "./model";
-import { DEFAULT_TIP, DabTip, EngineCfg, cleanTip } from "./engine";
+import { LayerBlend, StrokeDyn } from "./model";
+import { DEFAULT_TIP, DabTip, EngineCfg, STABILIZERS, Stabilizer, cleanTip } from "./engine";
+import { BrushDynamics, cleanDynamics } from "./dynamics";
 
 /** Brush de contorno: o traço vira uma malha de triângulos de largura variável (sem triangulação de polígono). */
 export interface OutlineBrush {
@@ -29,7 +30,8 @@ export interface OutlineBrush {
   /** Opacidade própria do brush; é multiplicada pelo controle de opacidade do usuário. */
   opacity: number;
   /** "multiply" escurece o que está embaixo (marca-texto de verdade, não tampa o texto). */
-  blend: "normal" | "multiply";
+  /** 0.30: qualquer modo de mesclagem das camadas (antes só normal/multiplicar). */
+  blend: LayerBlend;
   /** Cor sugerida ao escolher o brush (marca-texto → amarelo). Sem isso, mantém a cor atual. */
   defaultColor?: string;
   /** Texto curto para a dica do painel. */
@@ -46,8 +48,12 @@ export interface OutlineBrush {
   tip?: Partial<DabTip>;
   /** Pressão → opacidade (pincéis de pintura). */
   pressureOpacity?: number;
-  /** Textura de papel no traço (0.20; pincéis do Clip Studio). */
-  texture?: { id: string; scale: number; density: number };
+  /** Textura de papel no traço (0.20; pincéis do Clip Studio). 0.30: giro e inverter. */
+  texture?: { id: string; scale: number; density: number; rotation?: number; invert?: boolean };
+  /** 0.30: sensores e curvas por parâmetro (estúdio do pincel). Substituem o "afinar com pressão" antigo. */
+  dynamics?: BrushDynamics;
+  /** 0.30: estabilizador próprio do pincel (sem = o do motor, reforçado por `streamline`). */
+  stab?: { mode: Stabilizer; level: number };
   /** Espessura sugerida ao escolher o pincel (px). */
   defaultWidth?: number;
   /** Categoria no painel (0.20): pincéis do Clip Studio ficam juntos. */
@@ -76,6 +82,7 @@ export const brushDyn = (b: Brush, cfg?: EngineCfg): StrokeDyn => {
     blend: b.blend,
   };
   if (!cfg) return base;
+  const dynamics = cleanDynamics(b.dynamics);
   const render = b.render === "ribbon" || b.render === "dab" ? b.render : cfg.render;
   return {
     ...base,
@@ -84,8 +91,16 @@ export const brushDyn = (b: Brush, cfg?: EngineCfg): StrokeDyn => {
     curve: cfg.curve, rampIn: cfg.rampIn, speedSize: cfg.speedSize, render,
     ...(render === "dab" ? { tip: cleanTip(b.tip ?? {}, { ...DEFAULT_TIP, roundness: b.round ? 1 : 0.35, follow: !b.round }), pressureOpacity: Math.max(b.pressureOpacity ?? 0, cfg.pressureOpacity) } : {}),
     ...(b.texture ? { texture: { ...b.texture } } : {}),
+    ...(dynamics ? { dynamics } : {}),
   };
 };
+
+/** Estabilizador próprio do pincel, validado (presets importados podem trazer lixo). */
+export function brushStab(b: Brush): { mode: Stabilizer; level: number } | undefined {
+  const st = b.stab;
+  if (!st || !STABILIZERS.some((x) => x.id === st.mode) || typeof st.level !== "number" || !Number.isFinite(st.level)) return undefined;
+  return { mode: st.mode, level: Math.max(0, Math.min(1, st.level)) };
+}
 
 export const DEFAULT_BRUSH_ID = "pen";
 

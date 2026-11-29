@@ -78,6 +78,14 @@ export function downloadText(name: string, text: string, type: string, ext: stri
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
+export function downloadBytes(name: string, data: Uint8Array, type: string, ext: string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([data as Uint8Array<ArrayBuffer>], { type }));
+  a.download = (name.replace(/[\\/:*?"<>|]+/g, "").trim() || "documento") + ext;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
 /** Imprime (ou "Salvar como PDF") o HTML num iframe escondido. */
 export function printHtml(html: string) {
   const f = document.createElement("iframe");

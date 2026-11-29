@@ -18,7 +18,10 @@ export interface TextLook {
   leading: number;
 }
 export const DEFAULT_LOOK: TextLook = { font: "serif", size: 17, width: "normal", sheet: true, leading: 1.65 };
-export type TextDoc = SpecOf<"page"> & { look?: Partial<TextLook> };
+/** Versão guardada do texto (0.26): uma foto das páginas, sem a aparência nem as outras versões. */
+export interface TextVersion { at: number; title: string; icon: string; md: string; pages: SubPage[]; words: number; label?: string }
+export type TextDoc = SpecOf<"page"> & { look?: Partial<TextLook>; versions?: TextVersion[] };
+export const MAX_VERSIONS = 20;
 
 export const lookOf = (t: TextDoc | undefined): TextLook => ({ ...DEFAULT_LOOK, ...(t?.look ?? {}) });
 
@@ -39,7 +42,53 @@ export function cleanTextDoc(raw: unknown): TextDoc | undefined {
   const spec = cleanBlock({ ...(raw as object), kind: "page" });
   if (!spec || spec.kind !== "page") return undefined;
   const look = cleanLook((raw as { look?: unknown }).look);
-  return look ? { ...spec, look } : spec;
+  const versions = cleanVersions((raw as { versions?: unknown }).versions);
+  return { ...spec, ...(look ? { look } : {}), ...(versions ? { versions } : {}) };
+}
+
+function cleanVersions(raw: unknown): TextVersion[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: TextVersion[] = [];
+  for (const v of raw.slice(-MAX_VERSIONS)) {
+    if (!v || typeof v !== "object" || typeof v.at !== "number") continue;
+    const spec = cleanBlock({ kind: "page", title: v.title, icon: v.icon, md: v.md, pages: v.pages });
+    if (!spec || spec.kind !== "page") continue;
+    out.push({ at: v.at, title: spec.title, icon: spec.icon, md: spec.md, pages: spec.pages, words: typeof v.words === "number" ? v.words : 0, ...(typeof v.label === "string" && v.label ? { label: v.label.slice(0, 60) } : {}) });
+  }
+  return out.length ? out : undefined;
+}
+
+// ---------------- versões ----------------
+
+const sameContent = (a: { title: string; icon: string; md: string; pages: SubPage[] }, b: { title: string; icon: string; md: string; pages: SubPage[] }) =>
+  a.title === b.title && a.icon === b.icon && a.md === b.md && JSON.stringify(a.pages) === JSON.stringify(b.pages);
+
+/** Guarda uma versão (se mudou desde a última). Mantém as `MAX_VERSIONS` mais novas. */
+export function addVersion(t: TextDoc, at: number, label?: string): TextDoc {
+  const list = t.versions ?? [];
+  const last = list[list.length - 1];
+  if (last && sameContent(last, t) && !label) return t;
+  const v: TextVersion = { at, title: t.title, icon: t.icon, md: t.md, pages: t.pages, words: textStats(t).words, ...(label ? { label } : {}) };
+  return { ...t, versions: [...list, v].slice(-MAX_VERSIONS) };
+}
+/** Volta o conteúdo para a versão (a atual vira uma versão antes, para não perder nada). */
+export function restoreVersion(t: TextDoc, at: number, now: number): TextDoc {
+  const v = t.versions?.find((x) => x.at === at);
+  if (!v) return t;
+  const kept = addVersion(t, now, "Antes de restaurar");
+  return { ...kept, title: v.title, icon: v.icon, md: v.md, pages: v.pages };
+}
+export const removeVersion = (t: TextDoc, at: number): TextDoc => {
+  const versions = (t.versions ?? []).filter((v) => v.at !== at);
+  const out: TextDoc = { ...t, versions };
+  if (!versions.length) delete out.versions;
+  return out;
+};
+/** Precisa de versão automática? (mudou e a última tem mais de `minMs`). */
+export function wantsAutoVersion(t: TextDoc, now: number, minMs = 10 * 60_000): boolean {
+  const last = t.versions?.[t.versions.length - 1];
+  if (!last) return !!(t.md.trim() || t.pages.length);
+  return now - last.at >= minMs && !sameContent(last, t);
 }
 
 // ---------------- modelos ----------------

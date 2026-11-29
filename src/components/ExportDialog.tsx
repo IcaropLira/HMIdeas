@@ -164,7 +164,7 @@ export function ExportDialog() {
                 <button key={v} role="radio" aria-checked={bg === v} disabled={v === "transparent" && (fmt === "jpeg" || fmt === "pdf")} className={bg === v ? "on" : ""} onClick={() => setBg(v)}>{l}</button>
               ))}
             </div>
-            <p className="hint">{fmt === "pdf" ? "PDF com uma imagem nítida por página (do tamanho da folha nos cadernos com páginas)." : fmt === "svg" ? "SVG vetorial: abre no navegador, Inkscape, Figma…" : "Imagem para compartilhar ou colar em outros apps."}</p>
+            <p className="hint">{fmt === "pdf" ? "PDF com uma imagem nítida por página (do tamanho da folha nos cadernos com páginas)." : fmt === "svg" ? "SVG vetorial: abre no navegador e em editores vetoriais" : "Imagem para compartilhar ou colar em outros apps."}</p>
           </div>
         </div>
         <footer><button className="btn" onClick={close}>Cancelar</button><button className="btn primary" disabled={busy || (scope !== "notebook" && !preview)} onClick={() => void go()}>{busy ? "Exportando…" : "Exportar"}</button></footer>

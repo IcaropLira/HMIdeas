@@ -137,7 +137,8 @@ HM Ideas é um app próprio de quadro branco + caderno de anotações com caneta
 - [ ] 0.22: réguas de curva/figura/olho de peixe, guias e encaixe das formas/linhas nas réguas; calibrar a tolerância da régua linear com caneta real
 - [x] 0.23 (Documentos de texto + nomes): documento só de texto com páginas/subpáginas, barra de formatação, estrutura, busca e
   substituição, aparência da folha, exportar PDF/HTML/MD/TXT, 8 modelos com miniatura; nomes de marcas trocados na interface; dicas viram "i"
-- [ ] 0.23: exportar .docx; contagem de palavras por página; comentários e histórico de versões do texto
+- [x] 0.26 (Texto 2): exportar .docx (zip próprio), contagem por página, versões do texto (automáticas a cada 10 min e ao sair, guardar/restaurar/apagar)
+- [ ] 0.26: comentários no texto; importar .docx
 - [x] 0.24 (Camadas 2): pastas de camadas (visível/trava/opacidade da pasta, abrir/fechar, arrastar para dentro), máscara de camada,
   travar transparência, camada de referência; recorte voltou a funcionar com traços (herança do modo de mesclagem)
 - [ ] 0.24: miniaturas da página ainda ignoram máscara/transparência travada; modo de mesclagem da pasta (hoje "passar")
@@ -726,3 +727,14 @@ O dono NÃO baixa zip a cada mudança. Ele aplica **patches** com `npm run patch
   inteiro vira um passo (`endPreview`). Cursor = círculo da borracha.
 - UI: `WarpBar` (tipos em ícones, grade, recomeçar, cancelar/Esc, aplicar/Enter), opções do Liquify (modos em ícones, tamanho 20–400 px,
   força), comandos `obj.warp` (Ctrl+Alt+D), `obj.warpMesh`, `tool.liquify`; menu Objeto e menu ⋯ da barra contextual.
+
+### Texto 2 (0.26)
+- `core/zip.ts` (puro): `crc32` + `zipStore` (método 0, datas fixas). `core/docx.ts` (puro): `textToDocx(text, look)` → WordprocessingML com
+  estilos próprios (Title, Heading1–4, Quote, Callout, Code, TableGrid; fonte/tamanho/entrelinha da aparência), listas com marcador/número/caixa
+  como texto, tabelas com `tblGrid` (sem ela o LibreOffice esmaga as colunas), imagens `data:` embutidas (tamanho lido do PNG/JPEG/GIF) e
+  subpáginas com quebra de página. `runsOf` converte o Markdown de linha em trechos (itálico só abre antes / fecha depois de não-espaço).
+  Testado abrindo no LibreOffice (`soffice --convert-to pdf`).
+- Versões: `TextDoc.versions?` (`TextVersion`: foto de título/ícone/md/páginas + palavras + rótulo; máx. `MAX_VERSIONS` = 20, saneadas em
+  `cleanTextDoc`). `addVersion` (não repete conteúdo igual), `restoreVersion` (guarda a atual antes, "Antes de restaurar"), `removeVersion`,
+  `wantsAutoVersion` (mudou e a última tem ≥ 10 min). O editor verifica a cada minuto e ao desmontar (Home/quadro); cada versão é um passo
+  de desfazer (`commitText`). Painel "Versões" na lateral; rodapé mostra as palavras da página aberta.

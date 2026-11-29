@@ -1,7 +1,7 @@
 // Renderização com PixiJS (WebGL). Só DESENHA o modelo; nunca altera o documento.
 // Camadas (de baixo para cima): papel (tela) → mundo [elementos + ao vivo] → seleção (tela) → cursor (tela).
 import type { TipOutline } from "./tipCursor";
-import { AlphaFilter, Application, Container, Graphics, Matrix, Text, Sprite, Texture, TilingSprite } from "pixi.js";
+import { AlphaFilter, Application, Container, Graphics, Matrix, Rectangle, Text, Sprite, Texture, TilingSprite } from "pixi.js";
 import { onTextureReady } from "./assetTextures";
 import { CLIP_BLEND, needsBackBuffer, pixiBlend } from "./blendModes";
 import { clipUnits } from "../core/layerPro";
@@ -46,6 +46,15 @@ const drawEl = (g: Graphics, el: HirakuElement) => {
   if (isLinear(el)) drawLinearElement(g, el);
   else if (isShape(el)) drawShapeElement(g, el);
 };
+
+/** Renderer ativo (miniaturas fiéis do navegador e das camadas: ver `snapshot`). */
+let current: Renderer | null = null;
+export const activeRenderer = () => current;
+const snapListeners = new Set<() => void>();
+/** Avisa quando o quadro mudou (as miniaturas refazem a foto). */
+export function onSceneChange(fn: () => void): () => void { snapListeners.add(fn); return () => snapListeners.delete(fn); }
+
+export interface Snapshot { url: string; x: number; y: number; w: number; h: number }
 
 export class Renderer {
   /** Desenho sob demanda (0.19.2): só renderiza quando algo mudou (+ uma garantia a cada 250 ms). */
@@ -174,6 +183,7 @@ export class Renderer {
       this.frame();
     });
     this.ready = true;
+    current = this;
   }
 
   // ---------------- câmera e papel ----------------
@@ -395,7 +405,7 @@ export class Renderer {
       // travar transparência (0.24): só pinta onde a camada já tem conteúdo embaixo (source-atop dentro da camada isolada)
       const lockBlend = el.alphaLock ? CLIP_BLEND : "normal";
       if (el.alphaLock) { eraseIn.add(box); anyLock = true; }
-      if (el.type === "stroke" && el.dyn?.effect) anyLock = true; // desfocar/esfumar lê o que está embaixo (back buffer)
+      if (el.type === "stroke" && (el.dyn?.effect || needsBackBuffer(el.dyn?.blend))) anyLock = true; // desfocar/esfumar lê o que está embaixo (back buffer)
       if (n.g.blendMode !== lockBlend && (el.alphaLock || n.g.blendMode === CLIP_BLEND)) n.g.blendMode = lockBlend;
       const parent = el.type === "frame" ? box.frames : box.committed;
       if (n.g.parent !== parent) parent.addChild(n.g);
@@ -407,6 +417,7 @@ export class Renderer {
     // borracha de pincel (0.20): a camada que tem traços-borracha é desenhada à parte, senão o "apagar" furaria o papel
     for (const b of boxes.values()) this.isolate(b.root, eraseIn.has(b) || (this.eraseLiveBox === b));
     if (anyLock) this.needBackBuffer();
+    for (const f of snapListeners) f();
     for (const [id, n] of this.nodes) {
       if (!alive.has(id)) {
         n.g.destroy({ children: true });
@@ -974,7 +985,7 @@ export class Renderer {
   beginLive(style: InkStyle, layerId?: string, alphaLock = false) {
     const erase = !!style.dyn?.erase || alphaLock;
     this.liveInk.blendMode = alphaLock && !style.dyn?.erase ? CLIP_BLEND : "normal";
-    if (alphaLock || style.dyn?.effect) this.needBackBuffer();
+    if (alphaLock || style.dyn?.effect || needsBackBuffer(style.dyn?.blend)) this.needBackBuffer();
     if (erase) {
       // apagar ao vivo: o traço entra NA camada (isolada) para furar só o que está nela; sem página congelada
       const box = this.layerBox.get(layerId ?? "") ?? this.layerBox.values().next().value ?? null;
@@ -1306,8 +1317,39 @@ export class Renderer {
     this.overlay.clear();
   }
 
+  /**
+   * Foto do que está desenhado (página inteira ou uma camada), na região `b` do mundo, até `max` px no lado maior.
+   * É o MESMO desenho da tela (carimbos, texturas, desfoque…), ao contrário das miniaturas em SVG (linha central).
+   */
+  snapshot(b: { x: number; y: number; w: number; h: number }, max: number, layerId?: string, fixed = false): Snapshot | null {
+    if (!this.ready || b.w <= 0 || b.h <= 0) return null;
+    const target = layerId ? this.layerBox.get(layerId)?.root : this.layerRoot;
+    if (!target) return null;
+    const mask = target.mask;
+    try {
+      target.mask = null; // o recorte da folha usa coordenadas da tela; na foto não faz falta
+      // a tinta pode passar das caixas dos elementos (pincel macio, spray): a foto cobre o que está desenhado de fato
+      let { x, y, w, h } = b;
+      if (!fixed) {
+        const lb = target.getLocalBounds();
+        if (lb.width > 0 && lb.height > 0) {
+          const x1 = Math.max(x + w, lb.x + lb.width), y1 = Math.max(y + h, lb.y + lb.height);
+          x = Math.min(x, lb.x); y = Math.min(y, lb.y); w = x1 - x; h = y1 - y;
+        }
+      }
+      const res = Math.max(0.02, Math.min(2, max / Math.max(w, h)));
+      const c = this.app.renderer.extract.canvas({ target, frame: new Rectangle(x, y, w, h), resolution: res }) as HTMLCanvasElement;
+      return { url: c.toDataURL("image/png"), x, y, w, h };
+    } catch {
+      return null;
+    } finally {
+      target.mask = mask;
+    }
+  }
+
   destroy() {
     if (!this.ready) return;
+    if (current === this) current = null;
     this.ready = false;
     clearTimeout(this.resTimer);
     this.app.destroy(false, { children: true });

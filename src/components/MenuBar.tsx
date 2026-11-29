@@ -84,10 +84,52 @@ function MenuList({ items, onDone, at }: { items: Item[]; onDone: () => void; at
   );
 }
 
+/** Ícone de cada área pronta (as do usuário usam o da área de origem ou o genérico). */
+const WS_ICON: Record<string, JSX.Element> = {
+  geral: <><rect x="3.5" y="4" width="17" height="16" rx="2" /><path d="M3.5 9h17M9 9v11" /></>,
+  desenho: <><path d="M14.5 4.5l5 5L10 19l-5.5.5.5-5.5z" /><path d="M12.5 6.5l5 5" /></>,
+  mapas: <><circle cx="12" cy="12" r="2.5" /><circle cx="5" cy="6" r="2" /><circle cx="19" cy="6" r="2" /><circle cx="19" cy="18" r="2" /><path d="M10 10.5L6.6 7.3M14 10.5l3.4-3.2M14 13.5l3.4 3.2" /></>,
+  escrita: <><path d="M5 6h14M5 10h14M5 14h9M5 18h6" /></>,
+  estudos: <><path d="M3 9l9-4 9 4-9 4z" /><path d="M7 11v5c3 2 7 2 10 0v-5" /></>,
+  organizacao: <><path d="M12 4l8 4-8 4-8-4z" /><path d="M4 12l8 4 8-4M4 16l8 4 8-4" /></>,
+  minimalista: <rect x="4.5" y="4.5" width="15" height="15" rx="2" />,
+  clipstudio: <><path d="M12 4a8 8 0 100 16c1.2 0 1.6-1 1.1-1.9-.6-1 .1-2.1 1.2-2.1H17a3 3 0 003-3c0-4.4-3.6-9-8-9z" /><circle cx="8" cy="11" r="1" /><circle cx="11" cy="7.5" r="1" /><circle cx="15.5" cy="8.5" r="1" /></>,
+  goodnotes: <><path d="M6 4h11a2 2 0 012 2v13a1 1 0 01-1 1H7a2 2 0 01-2-2V5a1 1 0 011-1z" /><path d="M9 4v16" /></>,
+  custom: <><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></>,
+};
+const wsIcon = (preset?: string) => WS_ICON[preset ?? "custom"] ?? WS_ICON.custom;
+
+/** Seletor de área de trabalho: ícone + nome; a lista mostra o ícone de cada área e leva à edição. */
+function WorkspaceSwitcher({ open, setOpen }: { open: boolean; setOpen: (v: boolean) => void }) {
+  const ws = useWorkspace();
+  const cur = ws.list.find((w) => w.id === ws.activeId);
+  return (
+    <div className="mb-top">
+      <button className={open ? "mb-btn ws on" : "mb-btn ws"} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} title="Área de trabalho">
+        <Icon size={16}>{wsIcon(cur?.preset)}</Icon><span>{cur?.name ?? "Área"}</span>
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+      </button>
+      {open && (
+        <div className="mb-menu ws-menu" role="menu" aria-label="Áreas de trabalho">
+          {ws.list.map((w) => (
+            <button key={w.id} role="menuitemradio" aria-checked={w.id === ws.activeId} className={w.id === ws.activeId ? "mb-item wsm-item on" : "mb-item wsm-item"}
+              onClick={() => { setOpen(false); ws.switchTo(w.id); }}>
+              <span className="wsm-ico"><Icon size={16}>{wsIcon(w.preset)}</Icon></span><span className="mb-label">{w.name}</span><span className="mb-check">{w.id === ws.activeId ? "✓" : ""}</span>
+            </button>
+          ))}
+          <div className="mb-sep" />
+          <button role="menuitem" className="mb-item wsm-item" onClick={() => { setOpen(false); useUI.getState().setSettingsTab("areas"); }}>
+            <span className="wsm-ico" /><span className="mb-label">Editar áreas de trabalho…</span><kbd />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function MenuBar() {
   const [open, setOpen] = useState<number | null>(null);
   const ref = useRef<HTMLDivElement>(null);
-  const ws = useWorkspace();
   const notebook = useUI((s) => s.notebookName);
   // re-renderiza itens habilitados/marcados conforme seleção, histórico e contexto mudam
   useSel((s) => s.ids.length);
@@ -120,12 +162,7 @@ export function MenuBar() {
         <Icon size={16}><path d="M6 4h11a2 2 0 012 2v13a1 1 0 01-1 1H7a2 2 0 01-2-2V5a1 1 0 011-1z" /><path d="M9 4v16" /></Icon>
         <span>{notebook || "Cadernos"}</span>
       </button>
-      <label className="mb-ws" title="Área de trabalho">
-        <span className="sr">Área de trabalho</span>
-        <select value={ws.activeId} onChange={(e) => ws.switchTo(e.target.value)} aria-label="Área de trabalho">
-          {ws.list.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-        </select>
-      </label>
+      <WorkspaceSwitcher open={open === -1} setOpen={(v) => setOpen(v ? -1 : null)} />
       <button className="mb-btn icon" onClick={() => runCommand("help.palette")} aria-label="Procurar comando" title={`Procurar comando (${shortcutOf("help.palette")})`}>
         <Icon size={17}><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /></Icon>
       </button>

@@ -110,7 +110,6 @@ export function BrushPanel() {
 
   return (
     <div className="panel brushpanel" role="dialog" aria-label="Pincéis">
-      <EnginePicker />
       {groupBrushes(brushes).map(([group, list]) => (
       <div key={group} className="brush-group">
       {group && <h4 className="brush-group-title">{group}</h4>}
@@ -136,7 +135,7 @@ export function BrushPanel() {
         <input type="range" min={0.1} max={1} step={0.05} value={t.opacity} onChange={(e) => t.set({ opacity: +e.target.value })} />
         <output>{Math.round(t.opacity * 100)}%</output>
       </label>
-      <p className="hint">{current.hint} Espessura, pressão e afilamento globais ficam na barra e em “Ajustes da caneta”.</p>
+      {current.hint && <p className="hint">{current.hint}</p>}
 
       <details className="editor" open={editable}>
         <summary>Personalizar este pincel</summary>
@@ -220,13 +219,18 @@ export function BrushPanel() {
         )}
       </details>
 
+      {/* 0.29: o motor do traço fica recolhido no fim; o foco do painel são os pincéis */}
+      <details className="pp-adv">
+        <summary>Motor do traço</summary>
+        <EnginePicker />
+      </details>
+
       <div className="brush-actions">
-        <button className="chip" type="button" onClick={() => fileRef.current?.click()} title="Pincéis .sut ou presets do HM Ideas (.json)">Importar pincel (.sut / .json)</button>
+        <button className="chip" type="button" onClick={() => fileRef.current?.click()} title="Pincéis .sut (ponta de imagem, spray, giro, variação de cor e textura) ou presets do HM Ideas (.json). Aquarela, pincel duplo, .kpp e .abr ainda não.">Importar pincel…</button>
         <button className="chip" type="button" onClick={() => downloadPreset(`${current.id}.hbrush.json`, serializeBrushPreset(current))}>Exportar selecionado</button>
         {custom.length > 0 && <button className="chip" type="button" onClick={() => downloadPreset("hmideas-brushes.json", serializeBrushPack(custom))}>Exportar meus pincéis ({custom.length})</button>}
         <input ref={fileRef} type="file" accept=".json,application/json,.sut" multiple hidden onChange={(e) => { void importFile([...(e.target.files ?? [])]); e.currentTarget.value = ""; }} />
       </div>
-      <p className="hint">Abre pincéis .sut ( ponta de imagem, spray, giro, variação de cor e textura; aquarela e pincel duplo ficam de fora) e presets HMIdeas Brush v1 (.json). .kpp e .abr ainda não.</p>
     </div>
   );
 }

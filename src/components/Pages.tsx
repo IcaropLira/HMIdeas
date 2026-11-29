@@ -147,6 +147,7 @@ export function Sidebar() {
   const pages = useDoc((s) => s.doc.pages);
   const activeId = useDoc((s) => selectActivePage(s).id);
   const open = useUI((s) => s.sidebarOpen);
+  const collapsed = useUI((s) => s.pagesCollapsed);
   const [editing, setEditing] = useState<string | null>(null);
   const [tab, setTab] = useState<"pages" | "index">("pages");
   const [menu, setMenu] = useState(false);
@@ -156,8 +157,8 @@ export function Sidebar() {
 
   // O dock se afasta da barra lateral via CSS (body[data-sidebar]).
   useEffect(() => {
-    document.body.dataset.sidebar = open ? "open" : "closed";
-  }, [open]);
+    document.body.dataset.sidebar = open ? (collapsed ? "collapsed" : "open") : "closed";
+  }, [open, collapsed]);
 
   useEffect(() => {
     activeRef.current?.scrollIntoView({ block: "nearest" });
@@ -173,6 +174,30 @@ export function Sidebar() {
   if (!open) return null;
 
   const d = useDoc.getState();
+  const setCollapsed = (v: boolean) => useUI.getState().setPagesCollapsed(v);
+
+  // Recolhida: faixa fina com expandir, página atual e navegação (como os painéis recolhidos dos programas de pintura).
+  if (collapsed) {
+    const idx = pages.findIndex((p) => p.id === activeId);
+    return (
+      <aside className="sidebar collapsed" aria-label="Páginas (recolhida)">
+        <button className="btn sm" onClick={() => setCollapsed(false)} aria-label="Expandir barra de páginas" aria-expanded={false} title="Expandir barra de páginas">
+          <Icon size={18}><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M9 5v14M13 10l2 2-2 2" /></Icon>
+        </button>
+        <span className="side-sep" aria-hidden="true" />
+        <button className="btn sm" disabled={idx <= 0} onClick={() => goPage(-1)} aria-label="Página anterior" title="Página anterior (PageUp)">
+          <Icon size={18}><path d="M6 14l6-6 6 6" /></Icon>
+        </button>
+        <span className="side-count" aria-live="polite" title={`Página ${idx + 1} de ${pages.length}`}><b>{idx + 1}</b><small>{pages.length}</small></span>
+        <button className="btn sm" disabled={idx >= pages.length - 1} onClick={() => goPage(1)} aria-label="Próxima página" title="Próxima página (PageDown)">
+          <Icon size={18}><path d="M6 10l6 6 6-6" /></Icon>
+        </button>
+        <button className="btn sm" onClick={d.addPage} aria-label="Nova página" title="Nova página">
+          <Icon size={18}><path d="M12 5v14M5 12h14" /></Icon>
+        </button>
+      </aside>
+    );
+  }
   const close = () => { if (window.innerWidth < 760) useUI.getState().setSidebar(false); }; // em tela estreita a barra cobre o canvas
   const go = (id: string) => { d.setActivePage(id); close(); };
 
@@ -226,9 +251,14 @@ export function Sidebar() {
           <span>Hiraku Manager Ideas</span>
         </div>
       </div>
-      <div className="seg small side-tabs" role="tablist" aria-label="Ver">
-        <button role="tab" aria-selected={tab === "pages"} className={tab === "pages" ? "on" : ""} onClick={() => setTab("pages")}>Páginas</button>
-        <button role="tab" aria-selected={tab === "index"} className={tab === "index" ? "on" : ""} onClick={() => setTab("index")}>Índice</button>
+      <div className="side-head">
+        <div className="seg small side-tabs" role="tablist" aria-label="Ver">
+          <button role="tab" aria-selected={tab === "pages"} className={tab === "pages" ? "on" : ""} onClick={() => setTab("pages")}>Páginas</button>
+          <button role="tab" aria-selected={tab === "index"} className={tab === "index" ? "on" : ""} onClick={() => setTab("index")}>Índice</button>
+        </div>
+        <button className="btn sm side-collapse" onClick={() => setCollapsed(true)} aria-label="Recolher barra de páginas" aria-expanded={true} title="Recolher barra de páginas">
+          <Icon size={18}><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M9 5v14M15 10l-2 2 2 2" /></Icon>
+        </button>
       </div>
       {tab === "index" ? <IndexView go={(pid, el) => { goToElement(pid, el); close(); }} /> : <>
       <div className="side-actions" role="toolbar" aria-label="Ações da página">

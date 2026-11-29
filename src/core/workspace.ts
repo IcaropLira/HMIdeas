@@ -38,7 +38,7 @@ export const PRESETS: { id: PresetId; name: string; hint: string; make: () => Om
     id: "geral", name: "Geral", hint: "Menus, opções da ferramenta, propriedades e objetos à direita",
     make: () => ({
       chrome: FULL,
-      toolbar: makeLayout({ left: [["select", "pen", "text", "eraser", "laser", "hand"], ["shape", "line", "options", "quick"], ["blocks", "insert", "templates"]], bottom: [["mindmap", "frame"]] }), // 0.28: cor e espessura já estão na barra de opções
+      toolbar: makeLayout({ left: [["select", "pen", "text", "eraser", "laser", "hand"], ["shape", "line", "mindmap", "frame"], ["blocks", "insert", "templates"]] }), // 0.29: sem barra solta embaixo; opções já ficam na barra de opções
       dock: dockOf({ right: { size: 300, stacks: [{ panels: ["props", "transform", "align"], size: 1.1 }, { panels: ["objects", "layers", "history"], size: 1 }] } }),
     }),
   },
@@ -46,15 +46,15 @@ export const PRESETS: { id: PresetId; name: string; hint: string; make: () => Om
     id: "desenho", name: "Desenho", hint: "Caneta, pincéis, cores e camadas à mão",
     make: () => ({
       chrome: FULL,
-      toolbar: makeLayout({ left: [["select", "pen", "eraser", "blur", "fill", "gradient", "ruler", "liquify", "hand"], ["shape", "line", "text"], ["options"]], bottom: [["size"]] }),
-      dock: dockOf({ right: { size: 300, stacks: [{ panels: ["colors"], size: 1.1 }, { panels: ["brushes", "props"], size: 1.2 }, { panels: ["layers", "navigator"], size: 0.9 }] } }),
+      toolbar: makeLayout({ left: [["select", "pen", "eraser", "blur", "fill", "gradient", "ruler", "liquify", "hand"], ["shape", "line", "text"]] }),
+      dock: dockOf({ right: { size: 300, stacks: [{ panels: ["brushes", "props"], size: 1.2 }, { panels: ["colors"], size: 1.1 }, { panels: ["layers", "navigator"], size: 0.9 }] } }), // 0.29: pincéis primeiro
     }),
   },
   {
     id: "mapas", name: "Mapas mentais", hint: "Mapa & quadros, objetos e conexões",
     make: () => ({
       chrome: FULL,
-      toolbar: makeLayout({ left: [["select", "mindmap", "frame", "text"], ["shape", "line", "pen"], ["blocks", "insert", "templates"]], bottom: [["colors"]] }),
+      toolbar: makeLayout({ left: [["select", "mindmap", "frame", "text"], ["shape", "line", "pen"], ["blocks", "insert", "templates"]] }),
       dock: dockOf({ right: { size: 320, stacks: [{ panels: ["map", "props"], size: 1.3 }, { panels: ["objects", "navigator"], size: 1 }] } }),
     }),
   },
@@ -70,7 +70,7 @@ export const PRESETS: { id: PresetId; name: string; hint: string; make: () => Om
     id: "estudos", name: "Estudos", hint: "Biblioteca de blocos, grafos, matemática e modelos",
     make: () => ({
       chrome: FULL,
-      toolbar: makeLayout({ left: [["select", "pen", "text", "eraser", "tape", "laser", "hand"], ["shape", "line", "options", "quick"]], bottom: [["vertex", "edge", "science", "mindmap"], ["blocks", "insert", "templates"], ["colors", "size"]] }),
+      toolbar: makeLayout({ left: [["select", "pen", "text", "eraser", "tape", "laser", "hand"], ["shape", "line"]], bottom: [["vertex", "edge", "science", "mindmap"], ["blocks", "insert", "templates"]] }),
       dock: dockOf({ right: { size: 330, stacks: [{ panels: ["study", "library", "materials"], size: 1.3 }, { panels: ["science", "props"], size: 1 }] } }),
     }),
   },
@@ -78,7 +78,7 @@ export const PRESETS: { id: PresetId; name: string; hint: string; make: () => Om
     id: "organizacao", name: "Organização", hint: "Objetos e camadas à esquerda; alinhar e transformar à direita",
     make: () => ({
       chrome: FULL,
-      toolbar: makeLayout({ bottom: [["select", "pen", "text", "eraser", "hand"], ["shape", "line", "options", "quick"], ["blocks", "insert"]] }),
+      toolbar: makeLayout({ bottom: [["select", "pen", "text", "eraser", "hand"], ["shape", "line"], ["blocks", "insert"]] }),
       dock: dockOf({
         left: { size: 280, stacks: [{ panels: ["objects", "layers"], size: 1 }] },
         right: { size: 290, stacks: [{ panels: ["organize", "align"], size: 1.2 }, { panels: ["transform", "props"], size: 1 }] },

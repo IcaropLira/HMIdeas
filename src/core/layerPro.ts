@@ -4,17 +4,19 @@ import { HirakuElement, ID, LAYER_BLENDS, Layer, LayerBlend, Page, makeLayer, ne
 
 /** Camada-base de uma camada recortada: desce pelas recortadas até a primeira que não é. null = não recorta (ou é a de baixo). */
 export function clipBase(layers: Layer[], i: number): number | null {
-  if (!layers[i]?.clip) return null;
-  for (let j = i - 1; j >= 0; j--) if (!layers[j].clip) return j;
+  if (!attached(layers[i])) return null;
+  for (let j = i - 1; j >= 0; j--) if (!attached(layers[j])) return j;
   return null;
 }
+/** Recortada (0.19) ou máscara (0.24): presa à base logo abaixo. */
+export const attached = (l: Layer | undefined): boolean => !!l && (!!l.clip || !!l.mask);
 
 /** Unidades de desenho, de baixo para cima: cada base com as camadas recortadas logo acima dela. */
 export function clipUnits(layers: Layer[]): { base: Layer; clipped: Layer[] }[] {
   const out: { base: Layer; clipped: Layer[] }[] = [];
   for (let i = 0; i < layers.length; i++) {
     const l = layers[i];
-    if (l.clip && out.length) out[out.length - 1].clipped.push(l);
+    if (attached(l) && out.length) out[out.length - 1].clipped.push(l);
     else out.push({ base: l, clipped: [] });
   }
   return out;

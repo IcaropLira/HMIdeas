@@ -161,20 +161,42 @@ function layersSvg(els: HirakuElement[], layers: Layer[], body: (l: HirakuElemen
     const clipped = u.clipped.filter((l) => l.visible);
     if (!clipped.length) { if (base) out += `<g${attrs(u.base)}>${base}</g>`; continue; }
     const id = `hm-clip-${n++}`;
-    const inner = clipped.map((l) => `<g${attrs(l, false)}>${body(of(l))}</g>`).join("");
+    // recortadas (alfa da base) até a próxima máscara; máscara (0.24) fura tudo o que veio antes dela na unidade
+    let acc = `<g${attrs(u.base, false)}>${base}</g>`;
+    let pending = "";
+    const flush = () => { if (pending) { acc += `<g mask="url(#${id})">${pending}</g>`; pending = ""; } };
+    for (const l of clipped) {
+      if (l.mask) {
+        flush();
+        const mid = `hm-lm-${n++}`;
+        acc = `<mask id="${mid}" maskUnits="userSpaceOnUse" x="-1e7" y="-1e7" width="2e7" height="2e7"><rect x="-1e7" y="-1e7" width="2e7" height="2e7" fill="#fff"/><g filter="url(#hm-black)"${attrs(l, false)}>${body(of(l))}</g></mask><g mask="url(#${mid})">${acc}</g>`;
+      } else pending += `<g${attrs(l, false)}>${body(of(l))}</g>`;
+    }
+    flush();
     out += `<g${cssBlend(u.base.blend) ? ` style="mix-blend-mode:${cssBlend(u.base.blend)};isolation:isolate"` : ' style="isolation:isolate"'}>`
       + `<mask id="${id}" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="-1e7" y="-1e7" width="2e7" height="2e7"><g${attrs(u.base, false)}>${base}</g></mask>`
-      + `<g${attrs(u.base, false)}>${base}</g><g mask="url(#${id})">${inner}</g></g>`;
+      + `${acc}</g>`;
   }
-  return out;
+  // filtro que pinta de preto (mantendo o alfa): o conteúdo da máscara vira "esconder"
+  return out.includes("hm-black") ? `<defs><filter id="hm-black" x="-1e7" y="-1e7" width="2e7" height="2e7" filterUnits="userSpaceOnUse"><feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"/></filter></defs>${out}` : out;
 }
 
 let eraseSeq = 0;
 /** Traços-borracha (0.20): tudo o que veio ANTES deles fica dentro de uma máscara que os recorta (mesma regra do raster). */
 function withErase(list: HirakuElement[]): string {
-  if (!list.some((e) => e.type === "stroke" && e.dyn?.erase)) return list.map(elementSvg).join("");
+  if (!list.some((e) => (e.type === "stroke" && e.dyn?.erase) || e.alphaLock)) return list.map(elementSvg).join("");
   let acc = "";
-  for (const e of list) {
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    if (e.alphaLock) {
+      // transparência travada (0.24): os seguidos com a trava pintam só onde já havia algo (alfa do que veio antes)
+      let run = "";
+      while (i < list.length && list[i].alphaLock && !(list[i].type === "stroke" && (list[i] as { dyn?: { erase?: boolean } }).dyn?.erase)) run += elementSvg(list[i++]);
+      i--;
+      const id = `hm-al-${++eraseSeq}`;
+      acc = `${acc}<mask id="${id}" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="-1e7" y="-1e7" width="2e7" height="2e7">${acc}</mask><g mask="url(#${id})">${run}</g>`;
+      continue;
+    }
     if (e.type === "stroke" && e.dyn?.erase) {
       const id = `hm-er-${++eraseSeq}`;
       const cut = elementSvg({ ...e, color: "#000000", opacity: 1, dyn: { ...e.dyn, erase: undefined } });

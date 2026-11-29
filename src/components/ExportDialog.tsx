@@ -1,5 +1,6 @@
 // Exportar/importar (0.16): PNG, JPEG, SVG e PDF da página, da seleção, de um quadro ou do caderno inteiro; PDF como
 // páginas; cópias de segurança automáticas com versões; pacote de configurações.
+import { effectiveLayers } from "../core/layerFolders";
 import { useEffect, useMemo, useState } from "react";
 import { create } from "zustand";
 import { BackupInfo, deleteBackup, getBackup, listBackups, saveBackup } from "../core/backups";
@@ -122,7 +123,7 @@ export function ExportDialog() {
     if (!open || scope === "notebook") return null;
     const c = scopeContent(page, scope, sel);
     if (!c) return null;
-    const svg = exportSvg(c.els, { box: c.box, background: bg === "transparent" || (bg === "paper" && page.transparent) ? null : bg === "white" ? "#FFFFFF" : page.background, paper: bg === "paper" ? page : null, layers: page.layers });
+    const svg = exportSvg(c.els, { box: c.box, background: bg === "transparent" || (bg === "paper" && page.transparent) ? null : bg === "white" ? "#FFFFFF" : page.background, paper: bg === "paper" ? page : null, layers: effectiveLayers(page) });
     return { svg: gray ? grayscaleSvg(svg) : svg, w: c.box.maxX - c.box.minX, h: c.box.maxY - c.box.minY };
   }, [open, scope, page, sel, bg, gray]);
   useEffect(() => {

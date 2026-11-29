@@ -78,8 +78,12 @@ interface DocState {
 const initial = createDoc();
 
 /** Elemento novo entra na camada ativa (ou mantém a sua, se ela existir nesta página). */
-const stamp = (p: Page, el: HirakuElement): HirakuElement =>
-  el.layerId && p.layers.some((l) => l.id === el.layerId) ? el : ({ ...el, layerId: activeLayerId(p) } as HirakuElement);
+const stamp = (p: Page, el: HirakuElement): HirakuElement => {
+  const out = el.layerId && p.layers.some((l) => l.id === el.layerId) ? el : ({ ...el, layerId: activeLayerId(p) } as HirakuElement);
+  // camada com transparência travada (0.24): o elemento novo só pinta sobre o que já existe nela
+  const layer = p.layers.find((l) => l.id === out.layerId);
+  return layer?.alphaLock && !out.alphaLock && out.type !== "frame" ? ({ ...out, alphaLock: true } as HirakuElement) : out;
+};
 
 /** Documento + histórico. Só mudanças do documento entram no undo/redo. */
 export const useDoc = create<DocState>((set, get) => {

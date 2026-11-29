@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { HirakuElement, ID, Layer, Page, makeLayer, newId } from "./model";
 import { reidentify } from "./binding";
 import { isHiddenEl, isLockedEl } from "./groups";
+import { effectiveLayers } from "./layerFolders";
 
 /** Camada efetiva de um elemento: a dele, se existir na página; senão a primeira (arquivos antigos). */
 export function layerIdOf(page: Pick<Page, "layers">, el: HirakuElement): ID {
@@ -28,7 +29,8 @@ export function setIsolation(ids: Iterable<ID> | null) {
 export function interactiveElements(page: Page): HirakuElement[] {
   const hit = interactiveCache.get(page);
   if (hit) return hit;
-  const off = new Set((page.layers ?? []).filter((l) => !l.visible || l.locked).map((l) => l.id));
+  // pasta oculta/travada vale para as camadas dela; máscaras (0.24) não têm objetos para pegar
+  const off = new Set(effectiveLayers(page).filter((l) => !l.visible || l.locked).map((l) => l.id));
   // também ficam de fora objetos travados/ocultos (por eles mesmos ou pelo grupo)
   const flagged = page.elements.some((e) => e.locked || e.invisible) || (page.groups ?? []).some((g) => g.locked || g.hidden);
   let out = off.size || flagged
@@ -46,7 +48,7 @@ const visibleCache = new WeakMap<Page, HirakuElement[]>();
 export function visibleElements(page: Page): HirakuElement[] {
   const hit = visibleCache.get(page);
   if (hit) return hit;
-  const hidden = new Set((page.layers ?? []).filter((l) => !l.visible).map((l) => l.id));
+  const hidden = new Set(effectiveLayers(page).filter((l) => !l.visible).map((l) => l.id));
   const flagged = page.elements.some((e) => e.invisible) || (page.groups ?? []).some((g) => g.hidden);
   const out = hidden.size || flagged ? page.elements.filter((e) => !hidden.has(layerIdOf(page, e)) && !(flagged && isHiddenEl(page, e))) : page.elements;
   visibleCache.set(page, out); // mesma página → mesma lista (seletores do React não entram em laço)

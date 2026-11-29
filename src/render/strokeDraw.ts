@@ -106,7 +106,7 @@ export class InkNode extends Container {
       if (d.y + d.r > y1) y1 = d.y + d.r;
     }
     kids.length = list.length;
-    pc.blendMode = dyn.erase ? "erase" : dyn.blend;
+    pc.blendMode = dyn.erase ? "erase" : dyn.blend === "normal" ? "inherit" : dyn.blend;
     if (list.length) pc.boundsArea = new Rectangle(x0, y0, x1 - x0, y1 - y0);
     pc.update();
     this.applyTexture(dyn.texture, list.length ? { x0, y0, x1, y1 } : null, !!dyn.erase);
@@ -144,7 +144,7 @@ export class InkNode extends Container {
     const dy = dynOf(st);
     const blend = dy.erase ? "erase" : dy.blend;
     this.masked = !dy.erase && (st.opacity < 0.999 || blend !== "normal");
-    this.mesh.blendMode = dy.erase ? "erase" : "normal";
+    this.mesh.blendMode = dy.erase ? "erase" : "inherit"; // "inherit": vale o modo do contêiner (recorte, máscara, travar transparência)
     this.mesh.alpha = dy.erase ? st.opacity : 1;
     this.mesh.tint = st.color;
 
@@ -171,7 +171,7 @@ export class InkNode extends Container {
       }
       this.fill.clear().rect(x0 + m.ox - 1, y0 + m.oy - 1, x1 - x0 + 2, y1 - y0 + 2).fill({ color: st.color });
       this.fill.alpha = st.opacity;
-      this.fill.blendMode = blend;
+      this.fill.blendMode = blend === "normal" ? "inherit" : blend;
       this.fill.visible = true;
       this.mask = this.mesh; // o próprio Mesh recorta o retângulo (e não é pintado)
     } else {

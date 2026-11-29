@@ -73,6 +73,8 @@ export interface ElementMeta {
   name?: string;
   /** Link interno (0.15): leva a outra página (e, se houver, a um elemento dela). */
   linkTo?: { page: ID; el?: ID };
+  /** 0.24: "travar transparência" — só aparece onde a camada já tinha conteúdo embaixo dele. */
+  alphaLock?: boolean;
 }
 
 export interface StrokeElement extends ElementMeta {
@@ -419,6 +421,25 @@ export interface Layer {
   clip?: boolean;
   /** Cor de etiqueta (0.19), como as cores de camada do Photoshop. */
   color?: LayerColor;
+  /** 0.24: pasta (Page.layerFolders) a que pertence. */
+  folder?: ID;
+  /** 0.24: máscara — o que se desenha nesta camada ESCONDE a camada de baixo (e as recortadas nela). */
+  mask?: boolean;
+  /** 0.24: travar transparência — o que se desenha nela só pinta onde ela já tem conteúdo. */
+  alphaLock?: boolean;
+  /** 0.24: camada de referência (o balde de tinta enxerga as linhas dela). */
+  reference?: boolean;
+}
+
+/** Pasta de camadas (0.24). As camadas de uma pasta ficam juntas na pilha. */
+export interface LayerFolder {
+  id: ID;
+  name: string;
+  visible: boolean;
+  locked: boolean;
+  opacity: number;
+  /** Aberta na lista (só interface, mas salva para lembrar). */
+  open: boolean;
 }
 
 /** Todos os modos de mesclagem do Photoshop (0.19). "add" = Subexposição linear (Adicionar), id antigo mantido. */
@@ -487,6 +508,8 @@ export interface Page {
   transparent?: boolean;
   /** Réguas da página (0.22): linear, paralela, radial, concêntrica, simetria, perspectiva. */
   rulers?: Ruler[];
+  /** Pastas de camadas (0.24). */
+  layerFolders?: LayerFolder[];
 }
 
 /** Metadados do documento (0.18, "Novo documento"): nome, resolução e unidade de trabalho, modo de cor. */
@@ -654,6 +677,10 @@ function cleanLayers(raw: any): Layer[] {
         ...(BLEND_IDS.has(l.blend) && l.blend !== "normal" ? { blend: l.blend } : {}),
         ...(l.clip === true ? { clip: true } : {}),
         ...(LAYER_COLORS.some((c) => c.id === l.color) ? { color: l.color } : {}),
+        ...(typeof l.folder === "string" && l.folder ? { folder: l.folder } : {}),
+        ...(l.mask === true ? { mask: true } : {}),
+        ...(l.alphaLock === true ? { alphaLock: true } : {}),
+        ...(l.reference === true ? { reference: true } : {}),
       });
     }
   }
@@ -679,7 +706,7 @@ export function normalizeDoc(raw: unknown): HirakuDoc {
       paperScale: Number.isFinite(p.paperScale) ? Math.max(0.5, Math.min(2, p.paperScale)) : undefined,
       lineColor: typeof p.lineColor === "string" && /^#[0-9a-fA-F]{6}$/.test(p.lineColor) ? p.lineColor : undefined,
       size: cleanPageSize(p.size),
-      layers: cleanLayers(p.layers),
+      ...cleanFolderPair(cleanLayers(p.layers), p.layerFolders),
       elements: Array.isArray(p.elements)
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         ? p.elements.filter(validElement).map((e: any) =>
@@ -717,6 +744,23 @@ export function normalizeDoc(raw: unknown): HirakuDoc {
   };
 }
 
+/** Pastas válidas e camadas que apontam só para pastas existentes (0.24). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function cleanFolderPair(layers: Layer[], raw: any): { layers: Layer[]; layerFolders?: LayerFolder[] } {
+  const folders: LayerFolder[] = [];
+  const seen = new Set<string>();
+  for (const f of Array.isArray(raw) ? raw.slice(0, 200) : []) {
+    if (!f || typeof f.id !== "string" || !f.id || seen.has(f.id)) continue;
+    seen.add(f.id);
+    folders.push({ id: f.id, name: str(f.name, `Pasta ${folders.length + 1}`).slice(0, 60), visible: f.visible !== false, locked: f.locked === true, opacity: Math.max(0, Math.min(1, num(f.opacity, 1))), open: f.open !== false });
+  }
+  const used = new Set(layers.map((l) => l.folder).filter(Boolean));
+  const live = folders.filter((f) => used.has(f.id));
+  const ok = new Set(live.map((f) => f.id));
+  const fixed = layers.map((l) => (l.folder && !ok.has(l.folder) ? (({ folder: _f, ...rest }) => rest)(l) : l));
+  return live.length ? { layers: fixed, layerFolders: live } : { layers: fixed };
+}
+
 /** Metadados do documento saneados (0.18). Sem nada válido = sem `meta`. */
 export function cleanDocMeta(m: unknown): DocMeta | undefined {
   if (!m || typeof m !== "object") return undefined;
@@ -744,6 +788,7 @@ const cleanMeta = (e: any): HirakuElement => {
   if (typeof out.groupId !== "string" || !out.groupId) delete out.groupId;
   if (out.locked !== true) delete out.locked;
   if (out.invisible !== true) delete out.invisible;
+  if (out.alphaLock !== true) delete out.alphaLock;
   if (typeof out.name === "string" && out.name.trim()) out.name = out.name.trim().slice(0, 80);
   else delete out.name;
   const lt = cleanLinkTo(out.linkTo);

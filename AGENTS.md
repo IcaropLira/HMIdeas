@@ -138,6 +138,9 @@ HM Ideas é um app próprio de quadro branco + caderno de anotações com caneta
 - [x] 0.23 (Documentos de texto + nomes): documento só de texto com páginas/subpáginas, barra de formatação, estrutura, busca e
   substituição, aparência da folha, exportar PDF/HTML/MD/TXT, 8 modelos com miniatura; nomes de marcas trocados na interface; dicas viram "i"
 - [ ] 0.23: exportar .docx; contagem de palavras por página; comentários e histórico de versões do texto
+- [x] 0.24 (Camadas 2): pastas de camadas (visível/trava/opacidade da pasta, abrir/fechar, arrastar para dentro), máscara de camada,
+  travar transparência, camada de referência; recorte voltou a funcionar com traços (herança do modo de mesclagem)
+- [ ] 0.24: miniaturas da página ainda ignoram máscara/transparência travada; modo de mesclagem da pasta (hoje "passar")
 - [ ] M3: **Reconhecimento de formas, escrita→texto, busca em manuscrito**, templates, adesivos, áudio
 
 ## Brushes (pincéis)
@@ -686,3 +689,21 @@ O dono NÃO baixa zip a cada mudança. Ele aplica **patches** com `npm run patch
   usada como capa do caderno de texto na Home).
 - Nomes: ver regra 0. `normalizeList` (workspace) troca os nomes antigos das áreas prontas só se o usuário não os renomeou; grupo de pincéis
   importados antigo aparece como "Importados (.sut)".
+
+### Camadas 2 (0.24)
+- Modelo: `Layer.folder?` (id em `Page.layerFolders?`: `{id, name, visible, locked, opacity, open}`), `Layer.mask?`, `Layer.alphaLock?`,
+  `Layer.reference?`, `ElementMeta.alphaLock?`. Tudo aditivo; `cleanFolderPair` (model.ts) tira pastas sem camadas e camadas com pasta inexistente.
+- `core/layerFolders.ts` (puro): `effectiveLayers(page)` (cache por página; pasta oculta/travada/opacidade somadas às camadas) — **desenho,
+  interação (`interactiveElements`/`visibleElements`) e exportação usam as camadas efetivas**. `groupFolders` mantém as camadas de uma pasta
+  juntas; `addFolder`, `setFolder`, `dropLayerOn`, `moveFolder`, `patchFolder`, `removeFolder` (com ou sem as camadas), `layerRows` (lista do painel).
+- **Máscara**: camada presa à base como as recortadas (`attached` em `layerPro`: `clip || mask`); no Pixi a raiz dela usa blend `erase` dentro do
+  contêiner isolado da unidade (o que se desenha nela esconde a base e as recortadas abaixo); no SVG vira `<mask>` de luminância (conteúdo
+  pintado de preto pelo filtro `hm-black`).
+- **Travar transparência**: o `stamp` do store marca `alphaLock` nos elementos novos da camada travada; o nó do elemento usa `CLIP_BLEND`
+  (source-atop) e a camada fica isolada (como a borracha de pincel). Ao vivo o traço entra na camada (`beginLive(style, layer, alphaLock)`).
+  SVG: sequências travadas ficam dentro de uma `<mask style="mask-type:alpha">` com o que veio antes na camada.
+- **Importante (render)**: as partes do `InkNode` usam `blendMode: "inherit"` (não "normal"): com "normal" explícito o modo do contêiner
+  (recorte, máscara, trava) não chegava ao traço. `hm-clip` precisa de back buffer: `syncLayers` liga com recorte e `syncPage` com trava.
+- UI: `LayersPanel` (linhas de pasta com olho/abrir/renomear/trava/desfazer; arrastar camada sobre pasta ou outra camada; seletor "Pasta" e
+  opacidade da pasta nas propriedades; botões Nova pasta, Máscara, Travar transparência, Referência), `layerActions` e comandos
+  `layer.folder`, `layer.mask`, `layer.alphaLock` (Alt+Shift+L), `layer.reference` (menu Camada).

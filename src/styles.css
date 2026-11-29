@@ -2097,3 +2097,11 @@ html[data-ws="goodnotes"] .bars-top > .tbar:nth-child(2) .pb-add { color: #8a8a9
 .ob-info { border: 0; background: none; padding: 0; }
 .ob-info.on { color: var(--accent); background: var(--accent-soft); }
 .ob-balloon { position: fixed; z-index: 96; width: max-content; max-width: 280px; padding: 8px 10px; border-radius: calc(8px * var(--rs, 1)); background: var(--ink); color: var(--paper); font: 12px/1.4 system-ui, sans-serif; white-space: normal; box-shadow: var(--shadow); }
+/* camadas 0.24: pastas, máscara, sinais */
+.layer.folder { grid-template-columns: 34px 34px 1fr auto; background: var(--surface-2); }
+.layer.folder .lbtn.fold { color: var(--accent); }
+.layer.infolder { margin-left: 18px; }
+.layer.drop { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.layer.maskl .layer-name b { font-style: italic; }
+.mask-thumb { display: grid; place-items: center; background: #222 !important; color: #fff; }
+.lflag { display: inline-block; margin-right: 4px; color: var(--accent); font-weight: 700; }

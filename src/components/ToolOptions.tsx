@@ -6,7 +6,7 @@ import { FavPens } from "./FavPens";
 import { CATEGORIES, ElCategory } from "../core/handwriting";
 import { ReactNode, useState } from "react";
 import { ARROW_HEADS, ArrowHead, HirakuElement, LineStyle, isLinear } from "../core/model";
-import { selectActivePage, useDoc, useSel, useTool } from "../core/store";
+import { pickBrush, selectActivePage, useDoc, useSel, useTool } from "../core/store";
 import { getBrush, listBrushes } from "../core/brushes";
 import { applyColor } from "../core/actions";
 import { useGraphTool } from "../core/graphEdit";
@@ -150,19 +150,16 @@ export function ToolOptions({ mode }: { mode: Mode }) {
   if (tool === "eraser") {
     return (
       <>
+        <Field label="Pincel" mode={mode}>
+          <select className="ob-select" aria-label="Pincel da borracha" value={t.eraserMode === "brush" ? t.eraserBrush : ""} onChange={(e) => e.target.value && pickBrush(e.target.value)}>
+            {t.eraserMode !== "brush" && <option value="">—</option>}
+            {listBrushes().map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
+          </select>
+        </Field>
         <Field label="Modo" mode={mode}><Seg label="Modo da borracha" value={t.eraserMode} onChange={(v) => t.set({ eraserMode: v })} options={ERASER_MODES.map(([v, l, h]) => [v, <svg key={v} width="26" height="20" viewBox="0 0 26 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-label={l}>{ERASER_ICON[v]}</svg>, `${l}: ${h}`])} /></Field>
         <Field label="Tamanho" mode={mode}><Range label="Tamanho" value={t.eraserSize} min={4} max={300} step={2} onChange={(v) => t.set({ eraserSize: v })} fmt={(v) => `${v}px`} /></Field>
         {(t.eraserMode === "brush" || t.eraserMode === "soft") && (
-          <>
-            <Field label="Força" mode={mode}><Range label="Força da borracha" value={t.eraserStrength} min={0.05} max={1} step={0.05} onChange={(v) => t.set({ eraserStrength: v })} fmt={(v) => `${Math.round(v * 100)}%`} /></Field>
-            {t.eraserMode === "brush" && (
-              <Field label="Ponta" mode={mode}>
-                <select className="opt-select" aria-label="Ponta da borracha" value={t.eraserBrush} onChange={(e) => t.set({ eraserBrush: e.target.value })}>
-                  {listBrushes().map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
-                </select>
-              </Field>
-            )}
-          </>
+          <Field label="Força" mode={mode}><Range label="Força da borracha" value={t.eraserStrength} min={0.05} max={1} step={0.05} onChange={(v) => t.set({ eraserStrength: v })} fmt={(v) => `${Math.round(v * 100)}%`} /></Field>
         )}
         <button className={t.eraserPressure ? "chip on" : "chip"} aria-pressed={t.eraserPressure} onClick={() => t.set({ eraserPressure: !t.eraserPressure })}>Pressão muda o tamanho</button>
         <Field label="Apaga" mode={mode}><CatFilter label="O que a borracha apaga" value={t.eraserFilter} onChange={(v) => t.set({ eraserFilter: v })} /></Field>

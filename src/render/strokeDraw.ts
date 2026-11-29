@@ -88,6 +88,11 @@ export class InkNode extends Container {
     // ponta de imagem: o lado MAIOR da imagem vale o diâmetro
     const tw = img ? Math.max(img.width, img.height) : TIP_PX;
     const list = buildStrokeDabs(points, st);
+    // O ParticleContainer desenha TODAS as partículas com UMA textura (`pc.texture`), e o Pixi só a define uma vez
+    // (a da primeira partícula). Sem trocar aqui, o traço ao vivo (um InkNode reaproveitado) ficava preso à ponta do
+    // primeiro pincel usado na sessão, ou à ponta redonda se a imagem ainda carregava: ao vivo saía uma linha lisa
+    // e só ao soltar aparecia a forma/textura real do pincel.
+    if (pc.texture !== tex) pc.texture = tex;
     const kids = pc.particleChildren as Particle[];
     const round = dyn.tip?.roundness ?? 1;
     const jitter = list.length && list[0].dh !== undefined;

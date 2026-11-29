@@ -577,6 +577,26 @@ export const useTool = create<ToolState>()(
 );
 
 /** Configuração do motor ativo (perfil pronto ou personalizado). */
+/**
+ * Uma biblioteca de pincéis para todas as ferramentas que pintam (como no Photoshop): a caneta e a borracha escolhem
+ * da MESMA lista, e cada uma lembra o seu. Com a borracha ativa, escolher um pincel vira a ponta dela (modo "Pincel");
+ * com qualquer outra ferramenta, escolhe o pincel da caneta e volta para ela.
+ */
+export function pickBrush(id: string) {
+  const t = useTool.getState();
+  if (t.tool === "eraser") {
+    t.set({ eraserBrush: getBrush(id).id, eraserMode: "brush" });
+    return;
+  }
+  if (t.tool !== "pen") t.setTool("pen");
+  t.setBrush(id);
+}
+
+/** Pincel da ferramenta ativa: o da borracha (com ela ativa) ou o da caneta. */
+export function activeBrushId(t: Pick<ToolState, "tool" | "brush" | "eraserBrush"> = useTool.getState()): string {
+  return t.tool === "eraser" ? t.eraserBrush : t.brush;
+}
+
 export function activeEngineCfg(): EngineCfg {
   const t = useTool.getState();
   return t.engine === "custom" ? cleanEngineCfg(t.engineCfg) : engineDef(t.engine).cfg;

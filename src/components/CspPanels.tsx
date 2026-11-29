@@ -6,7 +6,7 @@ import { getBrush, listBrushes } from "../core/brushes";
 import { hexToHsv, hsvToHex } from "../core/color";
 import { activeLayerId, patchLayer, useLayerUI } from "../core/layers";
 import { BLEND_GROUPS, LAYER_COLORS, LayerBlend, SHAPE_TYPES } from "../core/model";
-import { ERASER_MODES, activeEngineCfg, selectActivePage, useDoc, useTool, useView } from "../core/store";
+import { ERASER_MODES, activeBrushId, activeEngineCfg, pickBrush, selectActivePage, useDoc, useTool, useView } from "../core/store";
 import { BrushPreview } from "./BrushPreview";
 import { toggleClip } from "./layerActions";
 
@@ -22,23 +22,32 @@ export function SubToolsPanel() {
     </button>
   );
   let body: JSX.Element;
-  if (t.tool === "pen") {
+  // a mesma lista de pincéis serve à caneta e à borracha (cada uma lembra o seu; ver `pickBrush`)
+  const brushList = () => {
     const cfg = activeEngineCfg();
+    const cur = t.tool !== "eraser" || t.eraserMode === "brush" ? activeBrushId(t) : null; // borracha em outro modo: nenhum
     const groups = new Map<string, ReturnType<typeof listBrushes>>();
     for (const b of listBrushes()) { const g = b.group ?? "Pincéis"; if (!groups.has(g)) groups.set(g, []); groups.get(g)!.push(b); }
+    return [...groups.entries()].map(([g, list]) => (
+      <div key={g} className="st-group">
+        <h4>{g}</h4>
+        {list.map((b) => row(b.id, b.label, cur === b.id, () => pickBrush(b.id),
+          <span className="st-prev"><BrushPreview brush={b} color={t.tool === "eraser" ? "#8A8F98" : t.color} width={t.width} sens={t.pressureSens} taper={t.taper} opacity={t.opacity} cfg={cfg} /></span>))}
+      </div>
+    ));
+  };
+  if (t.tool === "pen") {
+    body = <>{brushList()}</>;
+  } else if (t.tool === "eraser") {
     body = (
       <>
-        {[...groups.entries()].map(([g, list]) => (
-          <div key={g} className="st-group">
-            <h4>{g}</h4>
-            {list.map((b) => row(b.id, b.label, t.brush === b.id, () => t.setBrush(b.id),
-              <span className="st-prev"><BrushPreview brush={b} color={t.color} width={t.width} sens={t.pressureSens} taper={t.taper} opacity={t.opacity} cfg={cfg} /></span>))}
-          </div>
-        ))}
+        <div className="st-group">
+          <h4>Modo</h4>
+          {ERASER_MODES.filter(([id]) => id !== "brush").map(([id, label]) => row(id, label, t.eraserMode === id, () => t.set({ eraserMode: id })))}
+        </div>
+        {brushList()}
       </>
     );
-  } else if (t.tool === "eraser") {
-    body = <>{ERASER_MODES.map(([id, label]) => row(id, label, t.eraserMode === id, () => t.set({ eraserMode: id })))}</>;
   } else if (t.tool === "select" || t.tool === "lasso") {
     body = <>{row("select", "Seleção retangular", t.tool === "select", () => t.setTool("select"))}{row("lasso", "Laço", t.tool === "lasso", () => t.setTool("lasso"))}</>;
   } else if ((SHAPE_TYPES as readonly string[]).includes(t.tool) || t.tool === "line" || t.tool === "arrow") {

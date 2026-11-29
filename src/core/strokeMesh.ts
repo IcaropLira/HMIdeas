@@ -10,7 +10,8 @@
 // o custo é linear no número de pontos e o mesmo cálculo serve ao traço ao vivo, ao gravado e à pré-visualização.
 import { InkPoint, StrokeDyn } from "./model";
 import { DEFAULT_BRUSH_ID, brushDyn, getBrush } from "./brushes";
-import { DEFAULT_TIP, Dab, cleanTip, dabsAlong, pressureCurve, rampFactors } from "./engine";
+import { DEFAULT_TIP, Dab, DabMod, cleanTip, dabsAlong, pressureCurve, rampFactors } from "./engine";
+import { BrushDynamics, paramFactor, paramRotation, pointDynamics } from "./dynamics";
 
 export interface InkStyle {
   color: string;
@@ -49,14 +50,18 @@ export function dynOf(st: Pick<InkStyle, "brush" | "dyn">): StrokeDyn {
   return st.dyn ?? brushDyn(getBrush(st.brush ?? DEFAULT_BRUSH_ID));
 }
 
-interface Sample { x: number; y: number; r: number; a?: number }
+interface Sample { x: number; y: number; r: number; a?: number; rot?: number; ro?: number; sc?: number }
+
+/** Semente estável do traço (vem do primeiro ponto): o mesmo traço sempre sai igual. */
+const seedOf = (pts: InkPoint[]) => Math.floor(Math.abs(pts[0].x * 73.1 + pts[0].y * 19.7)) + 1;
 
 /** Remove amostras inválidas e repetidas (gestos curtos geravam contornos degenerados). */
 export function cleanPoints(points: InkPoint[]): InkPoint[] {
   const out: InkPoint[] = [];
   for (const p of points) {
     if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
-    const q = { x: p.x, y: p.y, p: Number.isFinite(p.p) ? clamp(p.p, 0, 1) : 0.5 };
+    const q: InkPoint = { x: p.x, y: p.y, p: Number.isFinite(p.p) ? clamp(p.p, 0, 1) : 0.5 };
+    if (Number.isFinite(p.tx) && Number.isFinite(p.ty)) { q.tx = clamp(p.tx!, -90, 90); q.ty = clamp(p.ty!, -90, 90); }
     const prev = out[out.length - 1];
     if (!prev || Math.hypot(q.x - prev.x, q.y - prev.y) > 1e-3) out.push(q);
   }
@@ -127,7 +132,7 @@ function relax(pts: InkPoint[], amount: number): InkPoint[] {
     const next = cur.slice();
     for (let i = 1; i < n - 1; i++) {
       const a = cur[i - 1], b = cur[i], c = cur[i + 1];
-      next[i] = { x: b.x + k * (a.x + c.x - 2 * b.x), y: b.y + k * (a.y + c.y - 2 * b.y), p: b.p };
+      next[i] = { ...b, x: b.x + k * (a.x + c.x - 2 * b.x), y: b.y + k * (a.y + c.y - 2 * b.y) };
     }
     cur = next;
   }
@@ -135,10 +140,25 @@ function relax(pts: InkPoint[], amount: number): InkPoint[] {
 }
 
 /** Centro + raio de cada ponto → curva suave que PASSA pelos pontos (Hermite com tangentes limitadas). */
-function curveSamples(pts: InkPoint[], radii: number[], alphas?: number[]): Sample[] {
+interface Extra { rot?: number[]; ro?: number[]; sc?: number[] }
+const angLerp = (a: number, b: number, t: number) => {
+  let d = (b - a) % (2 * Math.PI);
+  if (d > Math.PI) d -= 2 * Math.PI; else if (d < -Math.PI) d += 2 * Math.PI;
+  return a + d * t;
+};
+/** Copia (ou interpola entre i e j) os valores das dinâmicas para a amostra. */
+function withExtra(s: Sample, ex: Extra | undefined, i: number, j = i, t = 0): Sample {
+  if (!ex) return s;
+  if (ex.rot) s.rot = angLerp(ex.rot[i], ex.rot[j], t);
+  if (ex.ro) s.ro = lerp(ex.ro[i], ex.ro[j], t);
+  if (ex.sc) s.sc = lerp(ex.sc[i], ex.sc[j], t);
+  return s;
+}
+
+function curveSamples(pts: InkPoint[], radii: number[], alphas?: number[], ex?: Extra): Sample[] {
   const n = pts.length;
   const al = (i: number) => (alphas ? alphas[i] : 1);
-  if (n < 3) return pts.map((p, i) => ({ x: p.x, y: p.y, r: radii[i], a: al(i) }));
+  if (n < 3) return pts.map((p, i) => withExtra({ x: p.x, y: p.y, r: radii[i], a: al(i) }, ex, i));
   const dir: Array<[number, number]> = new Array(n);
   for (let i = 0; i < n; i++) {
     const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
@@ -146,7 +166,7 @@ function curveSamples(pts: InkPoint[], radii: number[], alphas?: number[]): Samp
     const l = Math.hypot(dx, dy) || 1;
     dir[i] = [dx / l, dy / l];
   }
-  const out: Sample[] = [{ x: pts[0].x, y: pts[0].y, r: radii[0], a: al(0) }];
+  const out: Sample[] = [withExtra({ x: pts[0].x, y: pts[0].y, r: radii[0], a: al(0) }, ex, 0)];
   for (let i = 0; i < n - 1; i++) {
     const p0 = pts[i], p1 = pts[i + 1];
     const cx = p1.x - p0.x, cy = p1.y - p0.y;
@@ -161,17 +181,17 @@ function curveSamples(pts: InkPoint[], radii: number[], alphas?: number[]): Samp
     for (let s = 1; s <= steps; s++) {
       const t = s / steps;
       if (s === steps) {
-        out.push({ x: p1.x, y: p1.y, r: radii[i + 1], a: al(i + 1) });
+        out.push(withExtra({ x: p1.x, y: p1.y, r: radii[i + 1], a: al(i + 1) }, ex, i + 1));
         break;
       }
       const t2 = t * t, t3 = t2 * t;
       const h00 = 2 * t3 - 3 * t2 + 1, h10 = t3 - 2 * t2 + t, h01 = -2 * t3 + 3 * t2, h11 = t3 - t2;
-      out.push({
+      out.push(withExtra({
         x: h00 * p0.x + h10 * d0x * L + h01 * p1.x + h11 * d1x * L,
         y: h00 * p0.y + h10 * d0y * L + h01 * p1.y + h11 * d1y * L,
         r: lerp(radii[i], radii[i + 1], t),
         a: lerp(al(i), al(i + 1), t),
-      });
+      }, ex, i, i + 1, t));
     }
   }
   return out;
@@ -185,6 +205,9 @@ function curveSamples(pts: InkPoint[], radii: number[], alphas?: number[]): Samp
 function inkSamples(clean: InkPoint[], st: InkStyle, dyn: StrokeDyn, w0: number): Sample[] {
   const pts = relax(clean, dyn.smoothing);
   const f = widthFactors(pts, w0, st.sens, dyn);
+  // 0.30: sensores + curvas por parâmetro (tamanho, opacidade/fluxo, giro, proporção, spray)
+  const pd = dyn.dynamics ? pointDynamics(dyn.dynamics, pts, w0, seedOf(clean)) : null;
+  if (pd?.size) for (let i = 0; i < f.length; i++) f[i] *= pd.size[i];
 
   // Afilamento: comprimento limitado a 40% do traço por ponta e ponta nunca fecha em agulha (TIP_MIN).
   const cum: number[] = [0];
@@ -204,8 +227,8 @@ function inkSamples(clean: InkPoint[], st: InkStyle, dyn: StrokeDyn, w0: number)
   // Amostras da curva (sem duplicatas para não gerar direção nula).
   const po = clamp(dyn.pressureOpacity ?? 0, 0, 1), flow = dyn.tip ? clamp(dyn.tip.flow, 0.01, 1) : 1;
   const mouse = !pts.some((p) => Math.abs(p.p - 0.5) > 1e-6);
-  const alphas = pts.map((p) => flow * (po > 0 && !mouse ? 1 - po * (1 - pressureCurve(p.p, dyn.curve)) : 1));
-  const raw = curveSamples(pts, radii, alphas);
+  const alphas = pts.map((p, i) => flow * (po > 0 && !mouse ? 1 - po * (1 - pressureCurve(p.p, dyn.curve)) : 1) * (pd?.alpha ? pd.alpha[i] : 1));
+  const raw = curveSamples(pts, radii, alphas, pd ? { rot: pd.rot, ro: pd.ro, sc: pd.sc } : undefined);
   const S: Sample[] = [raw[0]];
   for (let i = 1; i < raw.length; i++) {
     const a = S[S.length - 1];
@@ -379,12 +402,31 @@ export function buildStrokeDabs(points: InkPoint[], st: InkStyle): Dab[] {
   if (!clean.length) return [];
   const w0 = Math.max(0.1, st.width);
   const tip = cleanTip(dyn.tip ?? {}, DEFAULT_TIP);
-  const seed = Math.floor(Math.abs(clean[0].x * 73.1 + clean[0].y * 19.7)) + 1;
+  const seed = seedOf(clean);
+  const mod = perDabMod(dyn.dynamics, tip.roundness);
   if (clean.length === 1) {
     const f = widthFactors(clean, w0, st.sens, dyn)[0];
-    return dabsAlong([{ x: clean[0].x, y: clean[0].y, r: Math.max(0.05, (w0 * f) / 2), a: tip.flow }], tip, seed);
+    const pd = dyn.dynamics ? pointDynamics(dyn.dynamics, clean, w0, seed) : null;
+    const r = Math.max(0.05, (w0 * f * (pd?.size?.[0] ?? 1)) / 2);
+    return dabsAlong([{ x: clean[0].x, y: clean[0].y, r, a: tip.flow * (pd?.alpha?.[0] ?? 1), rot: pd?.rot?.[0], ro: pd?.ro?.[0] }], tip, seed, mod);
   }
-  return dabsAlong(inkSamples(clean, st, dyn, w0).map((p) => ({ x: p.x, y: p.y, r: p.r, a: p.a ?? tip.flow })), tip, seed);
+  return dabsAlong(inkSamples(clean, st, dyn, w0).map((p) => ({ ...p, a: p.a ?? tip.flow })), tip, seed, mod);
+}
+
+/** Parâmetros com sensor "aleatório": um sorteio novo a cada carimbo. */
+function perDabMod(d: BrushDynamics | undefined, roundness: number): DabMod | undefined {
+  if (!d) return undefined;
+  const list = pointDynamics(d, [], 1, 1).perDab.filter(([p]) => p !== "scatter");
+  if (!list.length) return undefined;
+  return (dab, rnd) => {
+    for (const [p, pd] of list) {
+      const v = rnd();
+      if (p === "rotation") dab.rot += paramRotation(pd, v);
+      else if (p === "size") dab.r = Math.max(0.05, dab.r * paramFactor(pd, v));
+      else if (p === "opacity" || p === "flow") dab.a *= paramFactor(pd, v);
+      else if (p === "roundness") dab.ro = (dab.ro ?? roundness) * paramFactor(pd, v);
+    }
+  };
 }
 
 /** Este traço usa carimbos? */

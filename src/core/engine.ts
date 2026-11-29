@@ -253,7 +253,21 @@ export interface DabTip {
   hueJ?: number;
   satJ?: number;
   valJ?: number;
+  // ---- 0.30 (estúdio do pincel) ----
+  /** Forma da ponta sem imagem (padrão: redonda). */
+  shape?: TipShape;
+  /** Espelhar a ponta na horizontal / vertical; espelhar ao acaso a cada carimbo. */
+  flipX?: boolean;
+  flipY?: boolean;
+  flipRandom?: boolean;
+  /** Espaçamento fixo em px do mundo (ignora `spacing`). */
+  spacingPx?: number;
 }
+export type TipShape = "round" | "square" | "triangle" | "star" | "diamond" | "line";
+export const TIP_SHAPES: { id: TipShape; label: string }[] = [
+  { id: "round", label: "Redonda" }, { id: "square", label: "Quadrada" }, { id: "triangle", label: "Triângulo" },
+  { id: "star", label: "Estrela" }, { id: "diamond", label: "Losango" }, { id: "line", label: "Linha" },
+];
 export const DEFAULT_TIP: DabTip = { spacing: 0.08, hardness: 0.88, flow: 1, roundness: 1, angle: 0, follow: false, jitter: 0 };
 
 export function cleanTip(raw: unknown, base: DabTip = DEFAULT_TIP): DabTip {
@@ -277,10 +291,27 @@ function extraTip(r: Record<string, unknown>, base: DabTip): Partial<DabTip> {
     if (v > 0) out[k] = int ? Math.max(1, Math.round(v)) : v;
   };
   opt("rotRandom", 1); opt("scatter", 8); opt("count", 16, true); opt("hueJ", 1); opt("satJ", 1); opt("valJ", 1);
+  const shape = typeof r.shape === "string" ? r.shape : base.shape;
+  if (shape && shape !== "round" && TIP_SHAPES.some((t) => t.id === shape)) out.shape = shape as TipShape;
+  for (const k of ["flipX", "flipY", "flipRandom"] as const) if ((typeof r[k] === "boolean" ? r[k] : base[k]) === true) out[k] = true;
+  const px = num(r.spacingPx, base.spacingPx ?? 0, 0, 2000);
+  if (px > 0) out.spacingPx = Math.max(0.3, px);
   return out;
 }
 
-export interface Dab { x: number; y: number; r: number; a: number; rot: number; /** variação de cor (−1..1 cada) */ dh?: number; ds?: number; dv?: number }
+export interface Dab {
+  x: number; y: number; r: number; a: number; rot: number;
+  /** variação de cor (−1..1 cada) */
+  dh?: number; ds?: number; dv?: number;
+  /** 0.30: proporção própria do carimbo (sem = a da ponta) e espelhamento */
+  ro?: number; fx?: boolean; fy?: boolean;
+}
+
+/** Amostra do caminho para os carimbos. Campos opcionais vêm das dinâmicas (core/dynamics.ts). */
+export interface DabSample { x: number; y: number; r: number; a: number; /** giro extra (rad) */ rot?: number; /** fator da proporção */ ro?: number; /** fator do spray */ sc?: number }
+
+/** Modulação por carimbo (sensor "aleatório"): recebe o carimbo pronto e um sorteio 0..1. */
+export type DabMod = (d: Dab, rnd: () => number) => void;
 
 /** Números pseudoaleatórios estáveis (mulberry32) a partir de uma semente. */
 export function rng(seed: number) {
@@ -290,9 +321,10 @@ export function rng(seed: number) {
 
 /**
  * Carimbos ao longo de amostras com raio (centro + raio já com pressão/afilamento) e alfa por amostra.
- * Anda pelo caminho e põe um carimbo a cada `spacing × diâmetro` (mínimo 0.3 px do mundo), interpolando raio e alfa.
+ * Anda pelo caminho e põe um carimbo a cada `spacing × diâmetro` (ou `spacingPx`; mínimo 0.3 px do mundo),
+ * interpolando raio, alfa e o que as dinâmicas mandarem (giro, proporção, spray).
  */
-export function dabsAlong(samples: { x: number; y: number; r: number; a: number }[], tip: DabTip, seed = 1): Dab[] {
+export function dabsAlong(samples: DabSample[], tip: DabTip, seed = 1, mod?: DabMod): Dab[] {
   const out: Dab[] = [];
   if (!samples.length) return out;
   const rnd = rng(seed);
@@ -301,24 +333,42 @@ export function dabsAlong(samples: { x: number; y: number; r: number; a: number 
   const spray = (tip.scatter ?? 0) > 0, count = spray ? Math.max(1, tip.count ?? 1) : 1;
   const rr = tip.rotRandom ?? 0, hj = tip.hueJ ?? 0, sj = tip.satJ ?? 0, vj = tip.valJ ?? 0;
   const color = hj > 0 || sj > 0 || vj > 0;
-  const emit = (x: number, y: number, r: number, a: number, rot: number) => {
+  const hasRo = samples.some((s) => s.ro !== undefined);
+  const flip = !!(tip.flipX || tip.flipY || tip.flipRandom);
+  const emit = (x: number, y: number, r: number, a: number, rot: number, ro?: number, sc?: number) => {
     for (let k = 0; k < count; k++) {
       let px = x, py = y;
       if (spray) {
         // ponto uniforme num disco de raio scatter × r
-        const ang = rnd() * Math.PI * 2, dist = Math.sqrt(rnd()) * tip.scatter! * r;
+        const ang = rnd() * Math.PI * 2, dist = Math.sqrt(rnd()) * tip.scatter! * (sc ?? 1) * r;
         px += Math.cos(ang) * dist; py += Math.sin(ang) * dist;
       }
       const d: Dab = { x: px, y: py, r: jit(r), a, rot: rr > 0 ? rot + (rnd() - 0.5) * 2 * Math.PI * rr : rot };
       if (color) { d.dh = (rnd() * 2 - 1) * hj; d.ds = (rnd() * 2 - 1) * sj; d.dv = (rnd() * 2 - 1) * vj; }
+      if (hasRo && ro !== undefined) d.ro = tip.roundness * ro;
+      if (flip) {
+        const fx = !!tip.flipX !== (!!tip.flipRandom && rnd() < 0.5), fy = !!tip.flipY !== (!!tip.flipRandom && rnd() < 0.5);
+        if (fx) d.fx = true;
+        if (fy) d.fy = true;
+      }
+      if (mod) mod(d, rnd);
       out.push(d);
     }
+  };
+  const lerp = (a: number | undefined, b: number | undefined, t: number) => (a === undefined || b === undefined ? a : a + (b - a) * t);
+  // giro: pelo caminho mais curto (o sensor de direção volta de 360° para 0°)
+  const lerpAng = (a: number | undefined, b: number | undefined, t: number) => {
+    if (a === undefined || b === undefined) return a ?? 0;
+    let d = (b - a) % (2 * Math.PI);
+    if (d > Math.PI) d -= 2 * Math.PI; else if (d < -Math.PI) d += 2 * Math.PI;
+    return a + d * t;
   };
   const first = samples[0];
   let dir = 0;
   if (samples.length > 1) dir = Math.atan2(samples[1].y - first.y, samples[1].x - first.x);
-  emit(first.x, first.y, first.r, first.a, tip.follow ? dir + base : base);
+  emit(first.x, first.y, first.r, first.a, (tip.follow ? dir + base : base) + (first.rot ?? 0), first.ro, first.sc);
   let carry = 0; // distância andada desde o último carimbo
+  const px = tip.spacingPx ?? 0;
   for (let i = 1; i < samples.length; i++) {
     const p = samples[i - 1], q = samples[i];
     const seg = Math.hypot(q.x - p.x, q.y - p.y);
@@ -327,14 +377,15 @@ export function dabsAlong(samples: { x: number; y: number; r: number; a: number 
     let t = 0;
     for (let guard = 0; guard < 10000; guard++) {
       const r = p.r + (q.r - p.r) * t;
-      const step = Math.max(0.3, 2 * r * tip.spacing);
+      const step = Math.max(0.3, px > 0 ? px : 2 * r * tip.spacing);
       const need = step - carry;
       const left = seg * (1 - t);
       if (need > left) { carry += left; break; }
       t += need / seg;
       carry = 0;
       const r2 = p.r + (q.r - p.r) * t;
-      emit(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t, r2, p.a + (q.a - p.a) * t, tip.follow ? dir + base : base);
+      emit(p.x + (q.x - p.x) * t, p.y + (q.y - p.y) * t, r2, p.a + (q.a - p.a) * t,
+        (tip.follow ? dir + base : base) + lerpAng(p.rot, q.rot, t), lerp(p.ro, q.ro, t), lerp(p.sc, q.sc, t));
     }
   }
   return out;

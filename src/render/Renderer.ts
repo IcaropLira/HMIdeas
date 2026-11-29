@@ -1,5 +1,6 @@
 // Renderização com PixiJS (WebGL). Só DESENHA o modelo; nunca altera o documento.
 // Camadas (de baixo para cima): papel (tela) → mundo [elementos + ao vivo] → seleção (tela) → cursor (tela).
+import type { TipOutline } from "./tipCursor";
 import { AlphaFilter, Application, Container, Graphics, Matrix, Text, Sprite, Texture, TilingSprite } from "pixi.js";
 import { onTextureReady } from "./assetTextures";
 import { CLIP_BLEND, needsBackBuffer, pixiBlend } from "./blendModes";
@@ -1262,10 +1263,43 @@ export class Renderer {
     if (changed && this.ready) this.applySheet();
   }
 
-  /** Cursor do pincel: círculo do tamanho do traço (tela), na cor da caneta. */
-  drawBrushCursor(sx: number, sy: number, radius: number, color: string) {
+  /**
+   * Cursor do pincel: o contorno REAL da ponta (forma, imagem, proporção e ângulo; 0.30) do tamanho do traço na tela,
+   * em duas cores (escura + clara) para aparecer em qualquer fundo. Ponta pequena demais vira uma mira.
+   */
+  drawBrushCursor(sx: number, sy: number, radius: number, color: string, outline?: TipOutline | null, eraser = false) {
     const r = Math.max(1.5, radius);
-    this.overlay.clear().circle(sx, sy, r).stroke({ width: 1, color, alpha: 0.9 }).circle(sx, sy, r + 1).stroke({ width: 1, color: "#FFFFFF", alpha: 0.6 });
+    const g = this.overlay.clear();
+    const dark = eraser ? LINE : color;
+    if (r < 3) {
+      // mira: a ponta some sob a caneta
+      for (const [w, c, a] of [[3, "#FFFFFF", 0.7], [1, dark, 0.95]] as const) {
+        g.moveTo(sx - 7, sy).lineTo(sx - 3, sy).moveTo(sx + 3, sy).lineTo(sx + 7, sy)
+          .moveTo(sx, sy - 7).lineTo(sx, sy - 3).moveTo(sx, sy + 3).lineTo(sx, sy + 7).stroke({ width: w, color: c, alpha: a });
+      }
+      g.circle(sx, sy, r).stroke({ width: 1, color: dark, alpha: 0.9 });
+      return;
+    }
+    if (eraser) g.circle(sx, sy, r).fill({ color: "#FFFFFF", alpha: 0.18 });
+    if (!outline) {
+      g.circle(sx, sy, r).stroke({ width: 1, color: dark, alpha: 0.9 }).circle(sx, sy, r + 1).stroke({ width: 1, color: "#FFFFFF", alpha: 0.6 });
+      return;
+    }
+    const cos = Math.cos(outline.angle), sin = Math.sin(outline.angle);
+    const kx = 2 * r * (outline.flipX ? -1 : 1), ky = 2 * r * outline.roundness * (outline.flipY ? -1 : 1);
+    const tf = (x: number, y: number): [number, number] => { const px = x * kx, py = y * ky; return [sx + px * cos - py * sin, sy + px * sin + py * cos]; };
+    const path = () => {
+      const s = outline.seg;
+      if (!s) {
+        // elipse (ponta redonda achatada)
+        for (let i = 0; i <= 48; i++) { const a = (i / 48) * Math.PI * 2; const [x, y] = tf(Math.cos(a) * 0.5, Math.sin(a) * 0.5); if (i) g.lineTo(x, y); else g.moveTo(x, y); }
+        return;
+      }
+      for (let i = 0; i < s.length; i += 4) { const [x0, y0] = tf(s[i], s[i + 1]); const [x1, y1] = tf(s[i + 2], s[i + 3]); g.moveTo(x0, y0).lineTo(x1, y1); }
+    };
+    path(); g.stroke({ width: 2.5, color: "#FFFFFF", alpha: 0.55 });
+    path(); g.stroke({ width: 1, color: dark, alpha: 0.95 });
+    g.circle(sx, sy, 0.8).fill({ color: dark, alpha: 0.8 });
   }
 
   hideEraserCursor() {

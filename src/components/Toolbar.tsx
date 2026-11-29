@@ -26,6 +26,7 @@ import { useBarDrag } from "./BarDrag";
 import { PropsPanel } from "./PanelViews";
 import { QuickPanel } from "./QuickPanel";
 import { Settings } from "./Settings";
+import { BrushStudio } from "./BrushStudio";
 import { ToolGroupBtn, ToolItem } from "./ToolGroup";
 import { usePalette, withKey } from "./commands";
 import { TextPanelBody } from "./TextControls";
@@ -614,6 +615,7 @@ export function Toolbar() {
       {drag.ghost}
 
       <Settings />
+      <BrushStudio />
     </>
   );
 }

@@ -2,9 +2,10 @@ import type { CSSProperties } from "react";
 import { useTheme } from "../core/theme";
 import { useEffect, useRef, useState } from "react";
 import { applyColor, elementColor } from "../core/actions";
-import { brushDyn, getBrush } from "../core/brushes";
+import { brushDyn, brushStab, getBrush } from "../core/brushes";
 import { DEFAULT_TIP } from "../core/engine";
 import { StabilizerState, makeStabilizer } from "../core/engine";
+import { tipOutline } from "../render/tipCursor";
 import { panBy, screenToWorld, zoomAt } from "../core/camera";
 import { elementHit } from "../core/geometry";
 import { bindableAt, clearBindingsTo, makeBinding, solveArrow } from "../core/binding";
@@ -112,6 +113,8 @@ export function CanvasView() {
     let stab: StabilizerState | null = null; // estabilizador do motor (em px de tela)
     let engineCfg = activeEngineCfg();
     let smP = 0.5; // pressão levemente suavizada
+    let tilt: { tx: number; ty: number } | null = null; // inclinação atual da caneta (só se o pincel usa o sensor)
+    let wantTilt = false;
     let raw: Smoothed = { x: 0, y: 0, p: 0.5, t: 0 }; // última amostra real (tela)
     let style = {
       color: "#000", width: 2, sens: 1, smoothing: 0, taper: 0, brush: "pen", opacity: 1,
@@ -199,7 +202,7 @@ export function CanvasView() {
 
     const worldPoint = (x: number, y: number, p: number): InkPoint => {
       const w = screenToWorld(useView.getState().camera, x, y);
-      return { x: w.x, y: w.y, p };
+      return tilt && wantTilt && (tilt.tx || tilt.ty) ? { x: w.x, y: w.y, p, tx: tilt.tx, ty: tilt.ty } : { x: w.x, y: w.y, p };
     };
 
     /**
@@ -207,10 +210,15 @@ export function CanvasView() {
      * corre (sem a ponta "puxada por uma linha" atrás do cursor). Nível 0 = a ponta cola no cursor.
      */
     const startFilters = (s: Sample) => {
-      const b = getBrush(style.brush);
+      const t = useTool.getState();
+      const b = getBrush(eraserInk && t.eraserMode === "brush" ? t.eraserBrush : effectInk ? t.blurBrush : style.brush);
       engineCfg = activeEngineCfg();
-      const level = (style.smoothing / 0.9) * 0.8 + b.streamline * 0.4 + engineCfg.stabBoost;
-      stab = makeStabilizer(engineCfg.stabilizer, level);
+      // 0.30: o pincel pode ter o próprio estabilizador (estúdio do pincel); a barra de suavização ainda soma
+      const own = brushStab(b);
+      const level = own ? own.level + (style.smoothing / 0.9) * 0.3 : (style.smoothing / 0.9) * 0.8 + b.streamline * 0.4 + engineCfg.stabBoost;
+      stab = makeStabilizer(own?.mode ?? engineCfg.stabilizer, own ? Math.min(1, level) : level);
+      wantTilt = Object.values(b.dynamics ?? {}).some((d) => typeof d === "object" && d && (d.sensor === "tilt" || d.sensor === "tiltDir"));
+      tilt = s.pointerType === "pen" ? { tx: s.tiltX, ty: s.tiltY } : null;
       stab.push({ x: s.x, y: s.y, p: s.pressure, t: s.time });
       smP = s.pressure;
     };
@@ -246,6 +254,20 @@ export function CanvasView() {
     };
 
     /** Borracha de pincel: o traço apaga (blend "erase") com a ponta do pincel escolhido, ou uma goma macia. */
+    /** Cursor com o contorno real da ponta do pincel (0.30). */
+    const tipCursor = (x: number, y: number, brushId: string, radius: number, color: string, forceDab: boolean) => {
+      const b = getBrush(brushId);
+      const cfg = activeEngineCfg();
+      const dyn = brushDyn(b, forceDab ? { ...cfg, render: "dab" } : cfg);
+      renderer.drawBrushCursor(x, y, radius, color, dyn.render === "dab" ? tipOutline(dyn.tip) : null, forceDab);
+    };
+    /** Borracha de pincel: a ponta do pincel; os outros modos (traço inteiro, macia…), o anel. */
+    const eraserCursor = (x: number, y: number) => {
+      const t = useTool.getState();
+      if (t.eraserMode === "brush") tipCursor(x, y, t.eraserBrush, t.eraserSize / 2, "#FFFFFF", true);
+      else renderer.drawEraserCursor(x, y, t.eraserSize / 2);
+    };
+
     const eraserStyle = (): InkStyle => {
       const t = useTool.getState();
       const z = useView.getState().camera.zoom;
@@ -254,8 +276,8 @@ export function CanvasView() {
       const b = getBrush(soft ? "airbrush" : t.eraserBrush);
       const base = brushDyn(b, { ...cfg, render: "dab" });
       const dyn = soft
-        ? { ...base, thinning: t.eraserPressure ? 0.4 : 0, minSize: 0.6, render: "dab" as const, tip: { ...base.tip!, hardness: 0, flow: 0.3, spacing: 0.06, image: undefined }, pressureOpacity: t.eraserPressure ? 0.5 : 0, texture: undefined, erase: true }
-        : { ...base, thinning: t.eraserPressure ? Math.max(base.thinning, 0.5) : 0, erase: true };
+        ? { ...base, thinning: t.eraserPressure ? 0.4 : 0, minSize: 0.6, render: "dab" as const, tip: { ...base.tip!, hardness: 0, flow: 0.3, spacing: 0.06, image: undefined, shape: undefined }, pressureOpacity: t.eraserPressure ? 0.5 : 0, texture: undefined, dynamics: undefined, erase: true }
+        : { ...base, thinning: t.eraserPressure ? Math.max(base.thinning, 0.5) : 0, erase: true, dynamics: t.eraserPressure || base.dynamics?.size?.sensor !== "pressure" ? base.dynamics : { ...base.dynamics, size: undefined } };
       return { color: "#000000", width: t.eraserSize / z, sens: t.eraserPressure ? 0.6 : 0, taper: 0, brush: b.id, opacity: Math.max(0.05, t.eraserStrength), dyn };
     };
 
@@ -761,6 +783,7 @@ export function CanvasView() {
             let added = false;
             for (const s of samples) {
               raw = { x: s.x, y: s.y, p: s.pressure, t: s.time };
+              if (s.pointerType === "pen") tilt = { tx: s.tiltX, ty: s.tiltY };
               for (const pt of smoothStep(raw)) {
                 if (accept(pt)) {
                   points.push(pt);
@@ -769,8 +792,8 @@ export function CanvasView() {
               }
             }
             if (added && !eraserInk && !effectInk && !guide?.constrained) { const last = samples[samples.length - 1]; armHold(last.x, last.y); }
-            if (eraserInk) { const last = samples[samples.length - 1]; renderer.drawEraserCursor(last.x, last.y, useTool.getState().eraserSize / 2); }
-            if (effectInk) { const last = samples[samples.length - 1]; renderer.drawEraserCursor(last.x, last.y, useTool.getState().blurSize / 2); }
+            if (eraserInk) { const last = samples[samples.length - 1]; eraserCursor(last.x, last.y); }
+            if (effectInk) { const last = samples[samples.length - 1]; const tt = useTool.getState(); tipCursor(last.x, last.y, tt.blurBrush, tt.blurSize / 2, "#FFFFFF", true); }
             if (added || predicted?.length) {
               // Previsão da caneta: só o traço ao vivo a enxerga (nunca entra em `points`).
               const ahead = predicted?.length ? predicted.map((q) => guided(worldPoint(q.x, q.y, smP))) : undefined;
@@ -1013,12 +1036,12 @@ export function CanvasView() {
 
           hover(s) {
             const t = useTool.getState();
-            if (t.tool === "eraser" || s.eraserTip) renderer.drawEraserCursor(s.x, s.y, t.eraserSize / 2);
+            if (t.tool === "eraser" || s.eraserTip) eraserCursor(s.x, s.y);
             else if (t.tool === "liquify" && s.pointerType !== "touch") renderer.drawEraserCursor(s.x, s.y, t.liquifySize / 2);
-            else if (t.tool === "blur" && s.pointerType !== "touch") renderer.drawEraserCursor(s.x, s.y, t.blurSize / 2);
+            else if (t.tool === "blur" && s.pointerType !== "touch") tipCursor(s.x, s.y, t.blurBrush, t.blurSize / 2, "#FFFFFF", true);
             else if (t.tool === "pen" && !t.picking && useTheme.getState().brushCursor && s.pointerType !== "touch") {
               const b = getBrush(t.brush);
-              renderer.drawBrushCursor(s.x, s.y, (t.width * b.size * useView.getState().camera.zoom) / 2, t.color);
+              tipCursor(s.x, s.y, b.id, (t.width * b.size * useView.getState().camera.zoom) / 2, t.color, false);
             } else renderer.hideEraserCursor();
             if (t.tool === "select") selectCtl.hover(s);
             if (t.tool === "laser") renderer.laserPoint(s.x, s.y, false);

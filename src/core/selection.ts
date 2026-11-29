@@ -31,7 +31,7 @@ export function applyXform(el: HirakuElement, x: Xform): HirakuElement {
       ...el,
       points: el.points.map((p) => {
         const q = applyAffine(x.m, p.x, p.y);
-        return { x: q.x, y: q.y, p: p.p };
+        return { ...p, x: q.x, y: q.y }; // mantém pressão e inclinação
       }),
       width: uniform ? el.width * Math.abs(x.sx) : el.width,
     };

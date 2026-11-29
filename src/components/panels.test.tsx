@@ -14,9 +14,10 @@ describe("BrushPanel", () => {
   it("lista todos os brushes, cada um com pré-visualização", () => {
     for (const b of listBrushes()) expect(html).toContain(b.label);
     expect((html.match(/class="bprev"/g) ?? []).length).toBe(listBrushes().length);
-    // cada prévia tem desenho de verdade (contorno da fita ou carimbos), não vazia
+    // fita: SVG com o contorno de verdade (não vazio); carimbos (0.30): canvas desenhado com a ponta real no navegador
     const previews = html.match(/<svg class="bprev"[\s\S]*?<\/svg>/g) ?? [];
-    expect(previews.filter((p) => /<path d="M|<ellipse/.test(p)).length).toBe(listBrushes().length);
+    const canvases = html.match(/<canvas class="bprev"/g) ?? [];
+    expect(previews.filter((p) => /<path d="M/.test(p)).length + canvases.length).toBe(listBrushes().length);
   });
 
   it("marca a caneta como ativa por padrão e tem o controle de opacidade", () => {

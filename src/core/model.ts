@@ -1,4 +1,6 @@
 // Modelo de dados do HM Ideas. Puro: sem Pixi, sem React.
+import type { BrushDynamics } from "./dynamics";
+import type { TipShape } from "./engine";
 // Tudo aqui é serializável em JSON e tratado como IMUTÁVEL.
 
 import { Recording, cleanRecordings } from "./study";
@@ -19,6 +21,9 @@ export interface InkPoint {
   y: number;
   /** Pressão normalizada 0..1 (mouse = 0.5). */
   p: number;
+  /** 0.30: inclinação da caneta em graus (−90..90), só quando há caneta com inclinação e o pincel usa o sensor. */
+  tx?: number;
+  ty?: number;
 }
 
 /**
@@ -52,9 +57,14 @@ export interface StrokeDyn {
     spacing: number; hardness: number; flow: number; roundness: number; angle: number; follow: boolean; jitter: number;
     /** 0.20: ponta de imagem (id de recurso), giro aleatório, spray e variação de cor (ver core/engine.ts DabTip). */
     image?: string; rotRandom?: number; scatter?: number; count?: number; hueJ?: number; satJ?: number; valJ?: number;
+    /** 0.30: forma, espelhamento e espaçamento em px (ver core/engine.ts DabTip). */
+    shape?: TipShape; flipX?: boolean; flipY?: boolean; flipRandom?: boolean; spacingPx?: number;
   };
-  /** 0.20: textura de papel aplicada ao traço (id de recurso, escala, intensidade 0..1). */
-  texture?: { id: string; scale: number; density: number };
+  /** 0.20: textura de papel aplicada ao traço (id de recurso, escala, intensidade 0..1). 0.30: giro (graus) e inverter. */
+  texture?: { id: string; scale: number; density: number; rotation?: number; invert?: boolean };
+  /** 0.30: sensores e curvas por parâmetro (ver core/dynamics.ts). Com elas, a opacidade vira o TETO do traço inteiro
+   *  (como no Photoshop) e o fluxo é o de cada carimbo. */
+  dynamics?: BrushDynamics;
   /** 0.20: traço-borracha (motor de pincel): apaga o que está EMBAIXO dele na mesma camada. */
   erase?: boolean;
   /** Traço de efeito (ferramenta Desfocar/Esfumar): não pinta tinta; desfoca ou arrasta o que está EMBAIXO dele.

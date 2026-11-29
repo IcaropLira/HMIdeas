@@ -8,6 +8,9 @@ interface UIState {
   /** Menu de configurações aberto (personalizar as barras). */
   settingsOpen: boolean;
   setSettingsOpen: (open: boolean) => void;
+  /** Estúdio do pincel (0.30): editor completo do pincel ativo. */
+  brushStudioOpen: boolean;
+  setBrushStudioOpen: (open: boolean) => void;
   /** Aba aberta nas configurações. */
   settingsTab: string;
   setSettingsTab: (tab: string) => void;
@@ -55,6 +58,8 @@ export const useUI = create<UIState>((set) => ({
   },
   settingsOpen: false,
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
+  brushStudioOpen: false,
+  setBrushStudioOpen: (brushStudioOpen) => set({ brushStudioOpen }),
   settingsTab: "aparencia",
   setSettingsTab: (settingsTab) => set({ settingsTab, settingsOpen: true }),
   dragging: null,

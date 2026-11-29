@@ -99,7 +99,7 @@ function BrushPicker({ wide = false }: { wide?: boolean }) {
             <label className="brush-engine" title="Motor do traço: como a linha segue a mão (afeta só os próximos traços)">
               <span>Motor</span><EnginePicker compact />
             </label>
-            <button className="ob-pop-item" onClick={() => { pop.close(); showPanel("brushes"); }}>Personalizar…</button>
+            <button className="ob-pop-item" onClick={() => { pop.close(); useUI.getState().setBrushStudioOpen(true); }}>Editar pincel…</button>
           </div>
         </div>, document.body)}
     </>

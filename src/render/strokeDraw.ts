@@ -13,30 +13,16 @@ import { EffectFilter } from "./effectFilter";
 import { hexToHsv, hsvToRgb } from "../core/color";
 import { InkStyle, StrokeMesh, buildStrokeMesh, dynOf, styleOf } from "../core/ink";
 import { buildStrokeDabs, usesDabs } from "../core/strokeMesh";
-import { DEFAULT_TIP } from "../core/engine";
+import { DEFAULT_TIP, TipShape } from "../core/engine";
+import { TIP_PX, tipCanvas } from "./tipShapes";
 
-/** Textura de um carimbo redondo com a dureza dada (cache por degrau de 0.1). Lado de 128 px. */
-const TIP_PX = 128;
-const tipCache = new Map<number, Texture>();
-function tipTexture(hardness: number): Texture {
-  const k = Math.round(Math.max(0, Math.min(1, hardness)) * 10);
-  let t = tipCache.get(k);
-  if (t) return t;
-  const c = document.createElement("canvas");
-  c.width = c.height = TIP_PX;
-  const g = c.getContext("2d")!;
-  const r = TIP_PX / 2, h = k / 10;
-  const grad = g.createRadialGradient(r, r, 0, r, r, r);
-  // dureza 1: borda dura com ~1.5 px de antisserrilhado; dureza 0: cai suave desde o centro (aerógrafo)
-  const inner = Math.min(0.985, h * 0.97);
-  grad.addColorStop(0, "rgba(255,255,255,1)");
-  grad.addColorStop(inner, "rgba(255,255,255,1)");
-  if (h < 1) grad.addColorStop(inner + (1 - inner) * 0.5, `rgba(255,255,255,${0.35 + 0.3 * h})`);
-  grad.addColorStop(1, "rgba(255,255,255,0)");
-  g.fillStyle = grad;
-  g.fillRect(0, 0, TIP_PX, TIP_PX);
-  t = Texture.from(c);
-  tipCache.set(k, t);
+/** Textura de um carimbo com a forma e a dureza dadas (ver render/tipShapes.ts). Lado de TIP_PX. */
+const tipCache = new Map<string, Texture>();
+function tipTexture(shape: TipShape | undefined, hardness: number): Texture {
+  const c = tipCanvas(shape, hardness);
+  const key = `${shape ?? "round"}|${c.width}|${Math.round(hardness * 10)}`;
+  let t = tipCache.get(key);
+  if (!t) { t = Texture.from(c); tipCache.set(key, t); }
   return t;
 }
 import { InkPoint, StrokeElement } from "../core/model";
@@ -61,6 +47,8 @@ export class InkNode extends Container {
   private tex: TilingSprite | null = null;
   /** Filtro do desfocar/esfumar (só traços de efeito). */
   private effect: EffectFilter | null = null;
+  /** Opacidade do traço INTEIRO (pincéis com dinâmicas, 0.30): os carimbos acumulam até o fluxo, o traço não passa disto. */
+  private ceiling: AlphaFilter | null = null;
   /** O traço usou uma imagem/textura que ainda carregava: o renderer redesenha quando chegar. */
   pendingAsset = false;
 
@@ -87,7 +75,7 @@ export class InkNode extends Container {
     this.pendingAsset = false;
     const img = dyn.tip?.image ? assetTexture(dyn.tip.image, "tip") : null;
     if (dyn.tip?.image && !img) this.pendingAsset = true;
-    const tex = img ?? tipTexture(dyn.tip?.hardness ?? DEFAULT_TIP.hardness);
+    const tex = img ?? tipTexture(dyn.tip?.shape, dyn.tip?.hardness ?? DEFAULT_TIP.hardness);
     // ponta de imagem: o lado MAIOR da imagem vale o diâmetro
     const tw = img ? Math.max(img.width, img.height) : TIP_PX;
     const list = buildStrokeDabs(points, st);
@@ -100,6 +88,8 @@ export class InkNode extends Container {
     const round = dyn.tip?.roundness ?? 1;
     const fx = dyn.effect;
     const fxFlow = Math.max(0.05, dyn.tip?.flow ?? 1);
+    // teto de opacidade do traço (como no Photoshop): só nos pincéis novos, para traços antigos saírem iguais
+    const ceil = !!dyn.dynamics && !fx && !dyn.erase && dyn.blend === "normal";
     const jitter = !fx && list.length && list[0].dh !== undefined;
     const hsv = jitter ? hexToHsv(st.color) : null;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -108,9 +98,9 @@ export class InkNode extends Container {
       let p = kids[i];
       if (!p || p.texture !== tex) { p = new Particle({ texture: tex, anchorX: 0.5, anchorY: 0.5 }); kids[i] = p; }
       const s = (2 * d.r) / tw;
-      p.x = d.x; p.y = d.y; p.scaleX = s; p.scaleY = s * round; p.rotation = d.rot;
+      p.x = d.x; p.y = d.y; p.scaleX = d.fx ? -s : s; p.scaleY = s * (d.ro ?? round) * (d.fy ? -1 : 1); p.rotation = d.rot;
       // efeito: a partícula é só a FORMA do pincel (alfa pleno); a força vai no filtro
-      p.tint = fx === "smudge" ? dirColor(list, i) : fx ? 0xffffff : hsv ? jitterColor(hsv, d.dh ?? 0, d.ds ?? 0, d.dv ?? 0) : st.color; p.alpha = Math.max(0, Math.min(1, fx ? d.a / fxFlow : d.a * st.opacity));
+      p.tint = fx === "smudge" ? dirColor(list, i) : fx ? 0xffffff : hsv ? jitterColor(hsv, d.dh ?? 0, d.ds ?? 0, d.dv ?? 0) : st.color; p.alpha = Math.max(0, Math.min(1, fx ? d.a / fxFlow : ceil ? d.a : d.a * st.opacity));
       if (d.x - d.r < x0) x0 = d.x - d.r;
       if (d.y - d.r < y0) y0 = d.y - d.r;
       if (d.x + d.r > x1) x1 = d.x + d.r;
@@ -120,7 +110,12 @@ export class InkNode extends Container {
     pc.blendMode = dyn.erase ? "erase" : fx || dyn.blend === "normal" ? "inherit" : dyn.blend;
     if (list.length) pc.boundsArea = new Rectangle(x0, y0, x1 - x0, y1 - y0);
     pc.update();
-    this.applyTexture(dyn.texture, list.length ? { x0, y0, x1, y1 } : null, !!dyn.erase || !!fx);
+    const textured = this.applyTexture(dyn.texture, list.length ? { x0, y0, x1, y1 } : null, !!dyn.erase || !!fx);
+    if (ceil && list.length && (st.opacity < 0.999 || textured)) {
+      this.ceiling ??= new AlphaFilter({ alpha: 1 });
+      this.ceiling.alpha = Math.max(0, Math.min(1, st.opacity));
+      this.filters = [this.ceiling];
+    } else this.filters = textured ? [ISOLATE] : null;
     if (fx && list.length) {
       // desfocar/esfumar: os carimbos são só a máscara; o filtro troca o que está embaixo (ver render/effectFilter.ts)
       this.effect ??= new EffectFilter(this);
@@ -133,13 +128,12 @@ export class InkNode extends Container {
 
   /** Textura de papel: TilingSprite em coordenadas do MUNDO (o grão não "anda" com o traço) que APAGA tinta onde o papel
    *  é claro. O traço é desenhado à parte (filtro) para o "apagar" não furar o que está embaixo dele. */
-  private applyTexture(t: { id: string; scale: number; density: number } | undefined, b: { x0: number; y0: number; x1: number; y1: number } | null, erase: boolean) {
-    const tx = t && b && !erase ? assetTexture(t.id, "texture") : null;
+  private applyTexture(t: { id: string; scale: number; density: number; rotation?: number; invert?: boolean } | undefined, b: { x0: number; y0: number; x1: number; y1: number } | null, erase: boolean): boolean {
+    const tx = t && b && !erase ? assetTexture(t.id, "texture", !!t.invert) : null;
     if (t && b && !erase && !tx) this.pendingAsset = true;
     if (!tx || !b) {
       if (this.tex) this.tex.visible = false;
-      if (this.filters) this.filters = null;
-      return;
+      return false;
     }
     if (!this.tex) { this.tex = new TilingSprite({ texture: tx, width: 1, height: 1 }); this.tex.blendMode = "erase"; this.addChild(this.tex); }
     const ts = this.tex;
@@ -148,9 +142,10 @@ export class InkNode extends Container {
     ts.position.set(b.x0, b.y0);
     ts.width = Math.max(1, b.x1 - b.x0); ts.height = Math.max(1, b.y1 - b.y0);
     ts.tileScale.set(t!.scale);
+    ts.tileRotation = ((t!.rotation ?? 0) * Math.PI) / 180;
     ts.tilePosition.set(-b.x0 / 1, -b.y0 / 1);
     ts.alpha = Math.max(0, Math.min(1, t!.density));
-    if (!this.filters) this.filters = [ISOLATE];
+    return true;
   }
 
   /** Recalcula a malha. Custo linear nos pontos do traço (não da página). */

@@ -169,7 +169,8 @@ export function LayersPanel() {
                 <small>
                   {l.alphaLock && <span className="lflag" title="Transparência travada">▦</span>}
                   {l.reference && <span className="lflag" title="Camada de referência">◎</span>}
-                  {n} {n === 1 ? "elemento" : "elementos"}{l.opacity < 1 ? ` · ${Math.round(l.opacity * 100)}%` : ""}{l.blend ? ` · ${LAYER_BLENDS.find((b) => b.id === l.blend)?.label}` : ""}
+                  <span className="lcount">{n} {n === 1 ? "elemento" : "elementos"}{l.opacity < 1 ? ` · ${Math.round(l.opacity * 100)}%` : ""}{l.blend ? ` · ${LAYER_BLENDS.find((b) => b.id === l.blend)?.label}` : ""}</span>
+                  <span className="lmode">{Math.round(l.opacity * 100)} % {l.blend ? LAYER_BLENDS.find((b) => b.id === l.blend)?.label : "Normal"}</span>
                 </small>
               </div>
               <button className={l.locked ? "lbtn lock on" : "lbtn lock"} aria-label={l.locked ? "Destravar camada" : "Travar camada"} title={l.locked ? "Travada (não seleciona nem apaga)" : "Travar"}
@@ -194,7 +195,7 @@ export function LayersPanel() {
             {BLEND_GROUPS.map((g) => <optgroup key={g.label} label={g.label}>{g.modes.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}</optgroup>)}
           </select>
         </label>
-        <label className="prow">
+        <label className="prow pr-folder">
           <span>Pasta</span>
           <select className="ob-select" value={cur.folder ?? ""} aria-label="Pasta da camada" onChange={(e) => LA.moveActiveToFolder(e.target.value || null)}>
             <option value="">— nenhuma —</option>
@@ -202,7 +203,7 @@ export function LayersPanel() {
           </select>
         </label>
         {cur.folder && (() => { const f = page.layerFolders?.find((x) => x.id === cur.folder); return f ? (
-          <label className="prow">
+          <label className="prow pr-folder">
             <span>Op. pasta</span>
             <input type="range" min={0} max={1} step={0.01} value={f.opacity} onChange={(e) => edit((p) => patchFolder(p, f.id, { opacity: +e.target.value }))} aria-label={`Opacidade da pasta ${f.name}`} />
             <output>{Math.round(f.opacity * 100)}%</output>

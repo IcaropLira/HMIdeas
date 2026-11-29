@@ -306,6 +306,9 @@ export function HistoryPanel() {
 export function NavigatorPanel() {
   const page = useDoc((s) => selectActivePage(s));
   const cam = useView((s) => s.camera);
+  const rot = useView((s) => s.rot);
+  const flip = useView((s) => s.flip);
+  const setView = useView((s) => s.setView);
   const thumb = useMemo(() => pageThumb(page), [page]);
   const ref = useRef<SVGSVGElement>(null);
   const [tx, ty, tw, th] = thumb.viewBox.split(" ").map(Number);
@@ -326,6 +329,7 @@ export function NavigatorPanel() {
     useView.getState().setCamera({ ...cam, x: W / 2 - wx * cam.zoom, y: H / 2 - wy * cam.zoom });
   };
   const z = Math.log2(cam.zoom);
+  const zoomTo = (nz0: number) => { const nz = clampZoom(nz0); const cx = W / 2, cy = H / 2; const k = nz / cam.zoom; useView.getState().setCamera({ zoom: nz, x: cx - (cx - cam.x) * k, y: cy - (cy - cam.y) * k }); };
   return (
     <div className="navpanel">
       <svg ref={ref} className="nav-thumb" viewBox={`${bx} ${by} ${bw} ${bh}`} preserveAspectRatio="xMidYMid meet" style={{ background: page.background }}
@@ -338,16 +342,24 @@ export function NavigatorPanel() {
         ))}
         <rect x={view.x} y={view.y} width={view.w} height={view.h} fill="var(--accent)" fillOpacity={0.08} stroke="var(--accent)" strokeWidth={bw / 160} />
       </svg>
-      <label className="slider">
-        <span>Zoom</span>
-        <input type="range" min={-4} max={4} step={0.05} value={z}
-          onChange={(e) => { const nz = clampZoom(2 ** +e.target.value); const cx = W / 2, cy = H / 2; const k = nz / cam.zoom; useView.getState().setCamera({ zoom: nz, x: cx - (cx - cam.x) * k, y: cy - (cy - cam.y) * k }); }} />
-        <output>{Math.round(cam.zoom * 100)}%</output>
-      </label>
-      <div className="row tight">
-        <button className="chip" onClick={() => runCommand("view.fitAll")}>Ver tudo</button>
-        <button className="chip" onClick={() => runCommand("view.fitSel")}>Ver seleção</button>
-        <button className="chip" onClick={() => runCommand("view.zoom100")}>100%</button>
+      {/* 0.30: zoom e giro em barras com botões, como no navegador dos programas de pintura */}
+      <div className="nav-row" role="group" aria-label="Zoom">
+        <input className="nav-range" type="range" min={-4} max={4} step={0.05} value={z} aria-label="Zoom"
+          onChange={(e) => zoomTo(2 ** +e.target.value)} />
+        <output className="nav-val">{Math.round(cam.zoom * 100)}%</output>
+        <button className="nav-b" title="Afastar" aria-label="Afastar" onClick={() => zoomTo(cam.zoom / 1.25)}><Icon size={15}><circle cx="12" cy="12" r="8" /><path d="M8.5 12h7" /></Icon></button>
+        <button className="nav-b" title="Aproximar" aria-label="Aproximar" onClick={() => zoomTo(cam.zoom * 1.25)}><Icon size={15}><circle cx="12" cy="12" r="8" /><path d="M8.5 12h7M12 8.5v7" /></Icon></button>
+        <button className="nav-b" title="100%" aria-label="Tamanho real (100%)" onClick={() => runCommand("view.zoom100")}><Icon size={15}><rect x="4" y="4" width="16" height="16" rx="2" /><path d="M9 9v6M14 9v6" /></Icon></button>
+        <button className="nav-b" title="Ver tudo" aria-label="Ver tudo" onClick={() => runCommand("view.fitAll")}><Icon size={15}><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></Icon></button>
+      </div>
+      <div className="nav-row" role="group" aria-label="Girar a tela">
+        <input className="nav-range" type="range" min={-180} max={180} step={1} value={rot} aria-label="Girar a tela"
+          onChange={(e) => setView({ rot: +e.target.value })} />
+        <output className="nav-val">{Math.round(rot)}°</output>
+        <button className="nav-b" title="Girar à esquerda (15°)" aria-label="Girar à esquerda" onClick={() => setView({ rot: rot - 15 })}><Icon size={15}><path d="M4 12a8 8 0 1 0 3-6.2" /><path d="M4 4v5h5" /></Icon></button>
+        <button className="nav-b" title="Girar à direita (15°)" aria-label="Girar à direita" onClick={() => setView({ rot: rot + 15 })}><Icon size={15}><path d="M20 12a8 8 0 1 1-3-6.2" /><path d="M20 4v5h-5" /></Icon></button>
+        <button className={rot ? "nav-b on" : "nav-b"} title="Tela reta" aria-label="Tela reta" onClick={() => setView({ rot: 0 })}><Icon size={15}><circle cx="12" cy="12" r="8" /><path d="M12 7v5l3 2" /></Icon></button>
+        <button className={flip ? "nav-b on" : "nav-b"} aria-pressed={flip} title="Espelhar a tela" aria-label="Espelhar a tela" onClick={() => setView({ flip: !flip })}><Icon size={15}><path d="M12 3v18" strokeDasharray="2 2" /><path d="M9 7L4 12l5 5z" /><path d="M15 7l5 5-5 5z" /></Icon></button>
       </div>
     </div>
   );

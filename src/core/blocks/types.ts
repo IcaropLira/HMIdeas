@@ -61,6 +61,14 @@ export type BlockSpec =
   | { kind: "sheet"; pattern: "blank" | "ruled" | "grid" | "dots"; title: string; color: string }
   // ---- adesivos ----
   | { kind: "sticker"; style: "emoji" | "badge" | "stamp" | "tape"; emoji: string; text: string; color: string; tilt: number }
+  // ---- 0.30 ----
+  | { kind: "counter"; title: string; value: number; goal: number; step: number; unit: string; icon: string; color: string }
+  | { kind: "countdown"; title: string; date: string; note: string; color: string }
+  | { kind: "mood"; title: string; days: string[]; moods: number[]; color: string }
+  | { kind: "budget"; title: string; currency: string; items: Pair[]; color: string }
+  | { kind: "poll"; question: string; options: string[]; votes: number[]; color: string }
+  | { kind: "palette"; title: string; items: Pair[]; color: string }
+  | { kind: "storyboard"; title: string; cols: number; rows: number; ratio: "16:9" | "4:3" | "1:1" | "3:4" | "9:16"; captions: string[]; color: string }
   // ---- página (editor do Hiraku Comic Manager) ----
   | { kind: "page"; title: string; icon: string; md: string; pages: SubPage[]; color: string };
 

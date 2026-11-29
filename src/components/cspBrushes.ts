@@ -1,7 +1,8 @@
 // Pincéis do Clip Studio (0.20): os 8 que vêm com o app (convertidos dos .sut do dono, imagens em src/assets/csp)
 // e a importação de qualquer .sut pelo painel de pincéis.
 import { registerAsset } from "../core/assets";
-import { Brush, registerNativeBrush } from "../core/brushes";
+import { Brush, listBrushes, registerNativeBrush } from "../core/brushes";
+import { useBrushLib } from "../core/brushLibrary";
 import { importBrushes, saveBrushAssets, saveCustomBrushes } from "../core/brushPresets";
 import { parseSut } from "../core/sutBrush";
 import defs from "../assets/csp/brushes.json";
@@ -55,6 +56,6 @@ export async function importSutFiles(files: File[]): Promise<{ brushes: Brush[];
       notes.push(`${f.name}: ${e instanceof Error ? e.message : "não foi possível ler"}`);
     }
   }
-  if (brushes.length) { saveCustomBrushes(); saveBrushAssets(); }
+  if (brushes.length) { saveCustomBrushes(); saveBrushAssets(); useBrushLib.getState().sync(listBrushes()); }
   return { brushes, notes };
 }

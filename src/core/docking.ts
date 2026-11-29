@@ -6,7 +6,7 @@
 export type PanelId =
   | "props" | "transform" | "align" | "objects" | "layers" | "colors" | "brushes" | "history" | "navigator"
   | "library" | "materials" | "shortcuts" | "text" | "tools" | "paper" | "map" | "science" | "quick" | "study" | "organize"
-  | "subtools" | "brushsize" | "colorwheel" | "layerprops";
+  | "subtools" | "brushsize" | "colorwheel" | "layerprops" | "toolprops";
 
 export interface PanelInfo { id: PanelId; label: string; hint: string }
 
@@ -15,6 +15,7 @@ export const PANELS: PanelInfo[] = [
   { id: "quick", label: "Acesso rápido", hint: "Favoritas, recentes, presets, ajustes anteriores e macros" },
   { id: "tools", label: "Ferramentas", hint: "Todas as ferramentas e subferramentas" },
   { id: "subtools", label: "Subferramenta", hint: "Variações da ferramenta ativa (pincéis, modos da borracha, formas…)" },
+  { id: "toolprops", label: "Propriedades da ferramenta", hint: "Tamanho, opacidade, densidade, espessura, ângulo, textura e estabilização do pincel" },
   { id: "brushsize", label: "Tamanho do pincel", hint: "Tamanhos prontos" },
   { id: "props", label: "Propriedades", hint: "Opções da ferramenta ou do objeto selecionado" },
   { id: "transform", label: "Transformação", hint: "Posição, tamanho, giro e espelhar" },
@@ -165,6 +166,22 @@ export function areaExtent(L: DockLayout, side: Side): number {
   const a = L.areas[side];
   if (!a.stacks.length) return 0;
   return a.iconic ? ICON_STRIP : a.size;
+}
+
+/** 0.30: em telas estreitas (tablet em pé, celular) as áreas laterais abertas viram faixas de ícones para sobrar quadro.
+ * Só muda a exibição (o leiaute salvo continua igual); `keep` são os lados que o usuário abriu mesmo assim. */
+export function fitToWidth(L: DockLayout, vw: number, keep: Side[] = [], minCanvas = 420): DockLayout {
+  let free = vw - areaExtent(L, "left") - areaExtent(L, "right");
+  if (free >= minCanvas) return L;
+  const areas = { ...L.areas };
+  for (const side of ["left", "right"] as const) {
+    const a = areas[side];
+    if (free >= minCanvas) break;
+    if (!a.stacks.length || a.iconic || keep.includes(side)) continue;
+    free += a.size - ICON_STRIP;
+    areas[side] = { ...a, iconic: true };
+  }
+  return { ...L, areas };
 }
 
 // ---------- operações ----------

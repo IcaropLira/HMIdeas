@@ -150,6 +150,10 @@ HM Ideas é um app próprio de quadro branco + caderno de anotações com caneta
 - [ ] 0.27: preenchimento vetorial (hoje é imagem PNG); degradê em várias cores e editável depois; balde "fechar e preencher" com laço
 - [x] 0.28 (Polimento de UI/UX): layout próprio de celular, editor de texto no celular, Home com criação por ícones, painéis mais limpos
 - [ ] 0.28: Tab no corpo da página cria mapa mental e prende a navegação por teclado; grade de ícones do painel Camadas densa; revisar modo escuro
+- [x] 0.30 (Painting e pastas de pincéis): área Painting no formato dos programas de pintura (ferramentas na borda, Subferramenta com pastas,
+  Propriedades da ferramenta, Navegador com zoom/giro, Propriedades da camada), biblioteca de pincéis com pastas, escala da interface,
+  Notas com faixa única, telas estreitas (áreas recolhem em ícones, menus rolam) e 7 blocos novos
+- [ ] 0.30: arrastar pincel entre pastas no toque (hoje é arrastar do HTML5, só mouse/caneta); pasta dentro de pasta; escala da interface por área
 - [ ] M3: **Reconhecimento de formas, escrita→texto, busca em manuscrito**, templates, adesivos, áudio
 
 ## Brushes (pincéis)
@@ -779,3 +783,29 @@ O dono NÃO baixa zip a cada mudança. Ele aplica **patches** com `npm run patch
   continuação (máscara) nas bordas; card mostra ponto "aberto agora" + "Texto" ou "N pág." + tempo.
 - Painel Objetos: "Mostrar tudo"/"Destravar tudo" viraram ícones, ajuda foi para um `Hint` (exportado de `ToolOptions`), estado vazio com ícone
   (`.obj-empty`); texto de enchimento do painel Propriedades removido.
+
+### Painting, pastas de pincéis, escala da interface e blocos novos (0.30)
+- Área Painting (`presets` em `core/workspace.ts`, id `clipstudio`; `PRESET_REV = 2` troca a área salva de revisão antiga pela nova, mantendo o
+  nome que o usuário deu). `Chrome` ganhou `toolsEdge` (coluna de ferramentas encostada na janela, antes das docas: `--toolsW` medido em
+  `Toolbar` e somado a `--dockL/--insetL` em `WindowChrome`; `body[data-tools="edge"]`) e `pages` (open/collapsed/closed, salvo por área;
+  `applyPages` nunca abre a barra de páginas abaixo de 900 px). Barras mais baixas na Painting (`--menuBarH/--optBarH/--statusBarH`).
+- Painéis novos/remodelados (`CspPanels.tsx`): Subferramenta = abas de pastas (`FolderTabs`) + lista com prévia larga (`BrushRows`) + rodapé;
+  Propriedades da ferramenta (`ToolPropsPanel`, painel `toolprops`: tamanho log 0,5–500, opacidade, densidade, espessura, ângulo, dureza,
+  espaçamento, textura, estabilização, botões de pressão); Tamanho do pincel em grade; Propriedades da camada só com efeitos e cor (mistura e
+  opacidade ficam no Camadas). Itens novos da coluna de ferramentas: `colorchips` (principal/secundária + trocar) e `toolsliders` (barras
+  verticais de tamanho e opacidade) em `ToolChips.tsx`. Navegador com zoom (%, −, +, 100%, caber) e giro (±15°, zerar, espelhar).
+- Biblioteca de pincéis (`core/brushLibrary.ts`, puro + store `useBrushLib` em `hm-ideas:brush-library-v1`): cada pincel em uma pasta só;
+  `reconcile` encaixa pincéis novos (semente → pasta do `group` → "Pincéis") e tira os apagados. UI em `BrushLibraryUI.tsx` (menu de
+  contexto: renomear, ícone, exportar/importar na pasta, mover, apagar; arrastar pincéis e pastas). Ações em `components/brushEdit.ts`
+  (`editActiveBrush` faz a cópia do pincel nativo logo depois dele, `duplicateIntoFolder`, `deleteBrush`, `deleteFolder`, `exportFolder`).
+- Escala da interface (Configurações → Aparência, 75–175%): `components/uiScale.ts`. No computador (Tauri) usa o zoom do webview
+  (`core:webview:allow-set-webview-zoom`); no navegador/Android aplica `zoom` no `<html>` e corrige clientX/Y, getBoundingClientRect,
+  innerWidth/Height, devicePixelRatio e elementFromPoint para a escala do CSS. `Nvw/Nvh` do CSS viraram `calc(N * var(--vw1, 1vw))`.
+- Notas (`goodnotes`): faixa azul única (`body::before`) com caderno, ferramentas e ações; canetas num cartão logo abaixo; abaixo de 1280 px o
+  nome do caderno e os rótulos somem, abaixo de 1000 px as ferramentas descem para a 2ª linha da faixa, no celular as setas de página saem e
+  o cartão de canetas quebra linha.
+- Telas estreitas: `fitToWidth` (`core/docking.ts`) recolhe as áreas laterais em ícones só na exibição quando sobra menos de 420 px de quadro
+  (a esquerda primeiro; "Expandir" mantém aberta). A fileira de menus (`.mb-menus`) rola e os menus abrem em posição fixa.
+- Blocos novos (`core/blocks/defs/extra.ts`): `counter` (+/−, meta com ícones ou barra), `countdown` (dias até a data; aceita AAAA-MM-DD e
+  DD/MM/AAAA), `mood` (toque cicla 5 rostos), `budget` (valores em real, saldo automático), `poll` (votar/zerar), `palette` (hex + nome) e
+  `storyboard` (quadros numerados com legenda, 1–6 × 1–6, formatos 16:9 a 9:16). Categoria nova "Arte" na biblioteca.

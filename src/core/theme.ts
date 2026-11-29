@@ -69,7 +69,7 @@ export const PRESETS: ThemeDef[] = [
   { id: "solar-dark", label: "Solar escuro", dark: true, t: T("#002b36", "#eee8d5", "#93a1a1", "#073642", "#0a3f4c", "#0d4a59", "#ff6b5e") },
   { id: "nord", label: "Nórdico", dark: true, t: T("#242933", "#eceff4", "#a3adbf", "#2e3440", "#3b4252", "#434c5e", "#ef8a92") },
   { id: "coffee", label: "Café", dark: true, t: T("#1c1512", "#f2e6dc", "#bba89a", "#271d18", "#30241e", "#3a2c24", "#ff8a7a") },
-  { id: "clipstudio", label: "Painting", dark: true, t: T("#3a3a3a", "#e6e6e6", "#a6a6a6", "#454545", "#4e4e4e", "#575757", "#ff7a7a"), regions: { menu: "#383838", tools: "#3f3f3f", panels: "#474747", status: "#383838", pages: "#424242" } },
+  { id: "clipstudio", label: "Painting", dark: true, t: T("#2b2b2b", "#dcdcdc", "#9c9c9c", "#383838", "#2a2a2a", "#313131", "#ff7a7a"), regions: { menu: "#2e2e2e", tools: "#363636", panels: "#383838", status: "#2e2e2e", pages: "#333333" } },
   { id: "goodnotes", label: "Notas", dark: false, t: T("#f4f4f2", "#1d1d1f", "#6b6b70", "#ffffff", "#ffffff", "#f2f2f4", "#d33b4a"), regions: { tools: "#2f62a8", menu: "#2f62a8" } },
   { id: "neon", label: "Neon", dark: true, t: T("#0c0b12", "#f4f1ff", "#a9a3c7", "#15131f", "#1c1929", "#252136", "#ff5fa2"), regions: { tools: "#1f1335" } },
 ];
@@ -110,11 +110,13 @@ export interface Appearance {
   selColor: string;
   guideColor: string;
   custom: ThemeDef[];  // temas do usuário (id "custom:…")
+  /** 0.30: escala da interface inteira (0.6 … 2; 1 = 100%). */
+  uiScale: number;
 }
 export const DEFAULT_APPEARANCE: Appearance = {
   mode: "auto", density: "normal", accent: "blue", grips: "subtle",
   radius: 1, opacity: 0.96, contrast: false, anim: true, texture: "none", textureStrength: 0.5, desk: null, brushCursor: true,
-  selColor: "#2F4B8F", guideColor: "#E0197D", custom: [],
+  selColor: "#2F4B8F", guideColor: "#E0197D", custom: [], uiScale: 1,
 };
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -157,6 +159,7 @@ export function normalizeAppearance(raw: unknown): Appearance {
     selColor: hex(r.selColor, DEFAULT_APPEARANCE.selColor),
     guideColor: hex(r.guideColor, DEFAULT_APPEARANCE.guideColor),
     custom,
+    uiScale: clamp(r.uiScale, 0.6, 2, 1),
   };
 }
 

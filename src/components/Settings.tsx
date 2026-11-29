@@ -16,6 +16,9 @@ import { ACCENTS, Density, REGIONS, TEXTURES, THEMES, Texture, ThemeDef, ThemeTo
 import { useUI } from "../core/ui";
 import { useCapture } from "./commands";
 import { checkForUpdates, isTauri } from "../core/updater";
+import { uiScaleIsNative } from "./uiScale";
+
+const UI_SCALES = [0.75, 0.85, 0.9, 1, 1.1, 1.25, 1.5, 1.75];
 
 const TABS: { id: string; label: string; icon: ReactNode }[] = [
   { id: "aparencia", label: "Aparência", icon: <><circle cx="12" cy="12" r="8" /><path d="M12 4v16" /></> },
@@ -222,6 +225,13 @@ export function Settings() {
               style={{ background: `linear-gradient(135deg, ${a.second}, ${a.light})` }} onClick={() => theme.setAccent(a.id)} />
           ))}
         </div>
+        <h3>Escala da interface</h3>
+        <div className="row tight ui-scale" role="radiogroup" aria-label="Escala da interface">
+          {UI_SCALES.map((v) => (
+            <button key={v} role="radio" aria-checked={Math.abs(theme.uiScale - v) < 0.005} className={Math.abs(theme.uiScale - v) < 0.005 ? "chip on" : "chip"} onClick={() => theme.patch({ uiScale: v })}>{Math.round(v * 100)}%</button>
+          ))}
+        </div>
+        <p className="hint">Aumenta ou diminui menus, painéis, ícones e textos juntos; o desenho não muda.{uiScaleIsNative() ? "" : " Ao mudar, o quadro é redesenhado na escala nova."}</p>
         <h3>Tamanho dos botões</h3>
         <Chips<Density> label="Densidade" value={theme.density} options={[["compact", "Compacto"], ["normal", "Normal"], ["large", "Grande (toque)"]]} onChange={theme.setDensity} />
         <h3>Formas e efeitos</h3>

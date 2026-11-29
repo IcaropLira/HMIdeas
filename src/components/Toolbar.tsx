@@ -3,7 +3,7 @@ import { ViewControls } from "./ViewControls";
 import { ERASER_MODES } from "../core/store";
 import { FavPens } from "./FavPens";
 import { BlockTiles } from "./BlockGallery";
-import { Fragment, MouseEvent as ReactMouseEvent, ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, MouseEvent as ReactMouseEvent, ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "./Icon";
 import { defaultCamera } from "../core/camera";
 import { ARROW_HEADS, LineStyle, SHAPE_TYPES } from "../core/model";
@@ -24,6 +24,7 @@ import { isInsideAny } from "../core/outside";
 import { Bar, ItemId, barsOn, clampPosition, floatingBars, isVertical, itemLabel, rotateBar, setBarPos, useLayout } from "../core/layout";
 import { useBarDrag } from "./BarDrag";
 import { PropsPanel } from "./PanelViews";
+import { ColorChips, ToolSliders } from "./ToolChips";
 import { QuickPanel } from "./QuickPanel";
 import { Settings } from "./Settings";
 import { BrushStudio } from "./BrushStudio";
@@ -112,7 +113,16 @@ export function Toolbar() {
   const dragging = useUI((s) => s.dragging);
   const dropHint = useUI((s) => s.dropHint);
   const dockRef = useRef<HTMLDivElement>(null);
-  const leftRef = useRef<HTMLDivElement>(null);
+  const leftRef = useRef<HTMLDivElement | null>(null);
+  // 0.30: largura da coluna de ferramentas da esquerda → --toolsW (com a coluna na borda, os painéis começam depois dela)
+  const leftRO = useRef<ResizeObserver | null>(null);
+  const setLeft = useCallback((el: HTMLDivElement | null) => {
+    leftRef.current = el;
+    leftRO.current?.disconnect();
+    const put = () => document.body.style.setProperty("--toolsW", `${el ? Math.ceil(el.getBoundingClientRect().width) : 0}px`);
+    put();
+    if (el && typeof ResizeObserver !== "undefined") { leftRO.current = new ResizeObserver(put); leftRO.current.observe(el); }
+  }, []);
   const rightRef = useRef<HTMLDivElement>(null);
   const floatRef = useRef<HTMLDivElement>(null);
   const floatsRef = useRef<HTMLDivElement>(null);
@@ -288,6 +298,8 @@ export function Toolbar() {
       </button>
     ),
     view: <ViewControls />,
+    colorchips: <ColorChips onOpen={() => toggle("color")} />,
+    toolsliders: <ToolSliders />,
     size: (
       <label className="sizeitem" data-nodrag>
         <span className="sr">{erasing ? "Tamanho da borracha" : "Espessura do traço"}</span>
@@ -584,7 +596,7 @@ export function Toolbar() {
 
       {top.length > 0 && <div className="bars-top" data-rail="top">{top.map(renderBar)}</div>}
       {left.length > 0 && (
-        <div className="bars-side left" ref={leftRef} data-rail="left">{left.map(renderBar)}</div>
+        <div className="bars-side left" ref={setLeft} data-rail="left">{left.map(renderBar)}</div>
       )}
       {right.length > 0 && (
         <div className="bars-side right" ref={rightRef} data-rail="right">{right.map(renderBar)}</div>

@@ -4,7 +4,7 @@ import { BLOCK_COLORS, STICKY_COLORS } from "./kit";
 import { BlockKind, BlockSpec } from "./types";
 import { defaultBlock, defaultBlockSize } from "./index";
 
-export type LibCategory = "texto" | "destaques" | "planejamento" | "estudos" | "matematica" | "layouts" | "adesivos" | "paginas";
+export type LibCategory = "texto" | "destaques" | "planejamento" | "estudos" | "matematica" | "layouts" | "arte" | "adesivos" | "paginas";
 export const LIB_CATEGORIES: { id: LibCategory; label: string; icon: string }[] = [
   { id: "texto", label: "Texto", icon: "¶" },
   { id: "destaques", label: "Destaques", icon: "💡" },
@@ -12,6 +12,7 @@ export const LIB_CATEGORIES: { id: LibCategory; label: string; icon: string }[] 
   { id: "estudos", label: "Estudos", icon: "🎓" },
   { id: "matematica", label: "Matemática", icon: "∑" },
   { id: "layouts", label: "Layouts", icon: "▦" },
+  { id: "arte", label: "Arte", icon: "🎨" },
   { id: "adesivos", label: "Adesivos", icon: "⭐" },
   { id: "paginas", label: "Páginas", icon: "📄" },
 ];
@@ -83,6 +84,20 @@ export const LIBRARY: LibItem[] = [
   { id: "effort", label: "Esforço × impacto", cat: "planejamento", kind: "matrix2", patch: { title: "Esforço × impacto", xLabel: "Pouco esforço → Muito esforço", yLabel: "Alto impacto → Baixo impacto", labels: ["Ganhos rápidos", "Grandes projetos", "Tarefas leves", "Evitar"], color: C[0] } },
   { id: "priorities", label: "Lista de prioridades", cat: "planejamento", kind: "list", patch: { title: "Prioridades", style: "number", items: ["Mais importante", "Segundo", "Terceiro"], color: C[1] } },
   { id: "project", label: "Cartão de projeto", cat: "planejamento", kind: "project" },
+  // 0.30: contadores, prazos, humor, orçamento e votação
+  { id: "counter", label: "Contador", cat: "planejamento", kind: "counter", keys: "contar número mais menos" },
+  { id: "water", label: "Copos de água", cat: "planejamento", kind: "counter", patch: { title: "Água hoje", icon: "💧", goal: 8, unit: "copos", color: C[5] }, keys: "hidratação beber contador" },
+  { id: "pages-read", label: "Páginas lidas", cat: "planejamento", kind: "counter", patch: { title: "Leitura", icon: "📖", goal: 300, step: 10, unit: "páginas", color: C[3] }, keys: "livro leitura contador" },
+  { id: "workouts", label: "Treinos da semana", cat: "planejamento", kind: "counter", patch: { title: "Treinos", icon: "🏋️", goal: 5, unit: "treinos", color: C[1] }, keys: "academia exercício contador" },
+  { id: "countdown", label: "Contagem regressiva", cat: "planejamento", kind: "countdown", keys: "dias faltam prazo data" },
+  { id: "deadline", label: "Prazo de entrega", cat: "planejamento", kind: "countdown", patch: { title: "📦 Entrega do projeto", note: "O que falta: revisar e enviar.", color: C[3] }, keys: "deadline prazo dias" },
+  { id: "trip", label: "Viagem", cat: "planejamento", kind: "countdown", patch: { title: "✈️ Viagem", note: "Passaporte, malas, reservas.", color: C[5] }, keys: "férias dias faltam" },
+  { id: "mood", label: "Humor da semana", cat: "planejamento", kind: "mood", keys: "emoções sentimentos diário bem-estar" },
+  { id: "budget", label: "Orçamento", cat: "planejamento", kind: "budget", keys: "dinheiro finanças gastos saldo" },
+  { id: "shopping", label: "Compras com preço", cat: "planejamento", kind: "budget", patch: { title: "Lista de compras", color: C[3], items: [{ a: "Arroz", b: "-24,90" }, { a: "Feijão", b: "-9,50" }, { a: "Frutas", b: "-18,00" }] }, keys: "mercado gastos preço" },
+  { id: "trip-budget", label: "Orçamento de viagem", cat: "planejamento", kind: "budget", patch: { title: "Viagem", color: C[5], items: [{ a: "Reserva", b: "2.000,00" }, { a: "Passagens", b: "-980,00" }, { a: "Hotel", b: "-720,00" }, { a: "Passeios", b: "-200,00" }] }, keys: "férias dinheiro" },
+  { id: "poll", label: "Votação", cat: "planejamento", kind: "poll", keys: "enquete votar escolha" },
+  { id: "poll-yesno", label: "Sim ou não", cat: "planejamento", kind: "poll", patch: { question: "Vamos fazer?", options: ["Sim", "Não", "Talvez"], votes: [0, 0, 0], color: C[2] }, keys: "enquete votação decisão" },
   { id: "action-plan", label: "Plano de ação", cat: "planejamento", kind: "table", patch: { rows: [["O quê", "Quem", "Quando", "Como"], ["", "", "", ""], ["", "", "", ""]], color: C[4] }, size: { w: 560, h: 120 } },
 
   // ---- estudos ----
@@ -138,6 +153,18 @@ export const LIBRARY: LibItem[] = [
   { id: "sheet-grid", label: "Folha quadriculada", cat: "layouts", kind: "sheet", patch: { pattern: "grid" } },
   { id: "sheet-dots", label: "Folha pontilhada", cat: "layouts", kind: "sheet", patch: { pattern: "dots" } },
   { id: "sheet-blank", label: "Área de desenho", cat: "layouts", kind: "sheet", patch: { pattern: "blank", title: "Esboço" }, keys: "tela desenho esboço" },
+
+  // ---- arte (0.30) ----
+  { id: "palette", label: "Paleta de cores", cat: "arte", kind: "palette", keys: "cores amostras hex swatch pintura" },
+  { id: "palette-pastel", label: "Paleta pastel", cat: "arte", kind: "palette", patch: { title: "Pastel", items: [{ a: "#ffc8dd", b: "Rosa" }, { a: "#bde0fe", b: "Céu" }, { a: "#cdb4db", b: "Lavanda" }, { a: "#b9f3d0", b: "Menta" }, { a: "#fff1a8", b: "Baunilha" }] }, keys: "cores suaves" },
+  { id: "palette-skin", label: "Tons de pele", cat: "arte", kind: "palette", patch: { title: "Tons de pele", items: [{ a: "#fbe3d0", b: "Claro" }, { a: "#f1c7a5", b: "Médio claro" }, { a: "#d9a07a", b: "Médio" }, { a: "#a86b48", b: "Moreno" }, { a: "#6e4330", b: "Escuro" }, { a: "#e8a598", b: "Bochecha" }, { a: "#b5655a", b: "Sombra" }] }, keys: "pele personagem desenho" },
+  { id: "palette-night", label: "Paleta noturna", cat: "arte", kind: "palette", patch: { title: "Noite", items: [{ a: "#0b132b", b: "Céu" }, { a: "#1c2541", b: "Sombra" }, { a: "#3a506b", b: "Azul" }, { a: "#5bc0be", b: "Luz fria" }, { a: "#f2e8cf", b: "Lua" }] }, keys: "escuro cores cenário" },
+  { id: "storyboard", label: "Storyboard", cat: "arte", kind: "storyboard", keys: "roteiro cenas quadros animação vídeo" },
+  { id: "comic-strip", label: "Tira de 4 quadros", cat: "arte", kind: "storyboard", patch: { title: "Tirinha", cols: 4, rows: 1, ratio: "1:1", captions: ["", "", "", ""] }, keys: "quadrinhos tirinha hq mangá" },
+  { id: "comic-page", label: "Página de quadrinhos", cat: "arte", kind: "storyboard", patch: { title: "Página 1", cols: 2, rows: 3, ratio: "4:3", captions: ["", "", "", "", "", ""] }, keys: "quadrinhos hq mangá painéis" },
+  { id: "storyboard-vertical", label: "Roteiro vertical (celular)", cat: "arte", kind: "storyboard", patch: { title: "Vídeo curto", cols: 4, rows: 1, ratio: "9:16", captions: ["Gancho", "Problema", "Solução", "Chamada"] }, keys: "reels shorts vídeo celular" },
+  { id: "sketch-area", label: "Área de esboço", cat: "arte", kind: "sheet", patch: { pattern: "blank", title: "Esboço livre", color: C[7] }, size: { w: 420, h: 320 }, keys: "desenho rascunho" },
+  { id: "moodboard", label: "Painel de referências", cat: "arte", kind: "section", patch: { title: "Referências", color: C[6] }, size: { w: 640, h: 420 }, keys: "moodboard inspiração imagens" },
 
   // ---- adesivos ----
   emoji("⭐", "Estrela"), emoji("❤️", "Coração"), emoji("🔥", "Fogo"), emoji("✅", "Certo"), emoji("❌", "Errado"), emoji("💡", "Ideia"),

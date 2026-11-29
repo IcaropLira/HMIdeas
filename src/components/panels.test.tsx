@@ -21,7 +21,7 @@ describe("BrushPanel", () => {
   });
 
   it("marca a caneta como ativa por padrão e tem o controle de opacidade", () => {
-    expect(html).toMatch(/aria-checked="true" class="brush on"[^>]*>(?:(?!<\/button>).)*Caneta/s);
+    expect(html).toMatch(/aria-checked="true" class="st-brush on"[^>]*>(?:(?!<\/button>).)*Caneta/s);
     expect(html).toContain("Opacidade");
   });
 });

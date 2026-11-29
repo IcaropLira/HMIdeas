@@ -1,17 +1,19 @@
 // Estúdio do pincel (0.30): editor completo do pincel ativo, por categorias, com prévia ao vivo e área de teste.
 // Mexer num pincel nativo cria uma cópia ("meu") na primeira mudança. Traços já feitos não mudam (guardam a dinâmica).
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { Brush, brushDyn, getBrush, isNativeBrush, listBrushes, registerBrush } from "../core/brushes";
-import { deleteCustomBrush, duplicateBrush, saveBrushAssets, saveCustomBrushes } from "../core/brushPresets";
+import { Brush, brushDyn, getBrush, isNativeBrush, registerBrush } from "../core/brushes";
+import { deleteCustomBrush, saveCustomBrushes } from "../core/brushPresets";
 import { activeBrushId, activeEngineCfg, pickBrush, useTool } from "../core/store";
 import { useUI } from "../core/ui";
 import { DEFAULT_DUAL, DEFAULT_TIP, DabTip, DualTip, STABILIZERS, Stabilizer, TIP_SHAPES, TipShape } from "../core/engine";
 import { BLEND_GROUPS, LayerBlend } from "../core/model";
-import { BrushDynamics, DynParam, ParamDyn, SENSORS, SensorId, defaultParam, legacySizeParam } from "../core/dynamics";
+import { DynParam, ParamDyn, SENSORS, SensorId, defaultParam } from "../core/dynamics";
 import type { InkPoint } from "../core/model";
 import { InkStyle } from "../core/strokeMesh";
 import { bytesHash, registerAsset } from "../core/assets";
 import { CurveEditor } from "./CurveEditor";
+import { editActiveBrush, moveBrushTo, syncBrushLib } from "./brushEdit";
+import { folderOf, useBrushLib } from "../core/brushLibrary";
 import { drawStrokeCanvas } from "../render/dabCanvas";
 import { GEN_TEXTURES, tipCanvas } from "../render/tipShapes";
 import { maskCanvas } from "../render/tipMask";
@@ -198,6 +200,7 @@ export function BrushStudio() {
   const orig = useRef<{ brush: Brush; copy?: string } | null>(null);
   const tipFile = useRef<HTMLInputElement>(null), texFile = useRef<HTMLInputElement>(null);
   const brush = getBrush(activeBrushId(t));
+  const lib = useBrushLib((s) => s.lib);
 
   useEffect(() => {
     if (!open) { orig.current = null; return; }
@@ -212,26 +215,7 @@ export function BrushStudio() {
 
   /** Aplica uma mudança: cria a cópia se o pincel é nativo e converte a pressão antiga em dinâmica na 1ª vez. */
   const edit = (p: Partial<Brush> | ((b: Brush) => Partial<Brush>)) => {
-    let b = getBrush(activeBrushId(useTool.getState()));
-    if (isNativeBrush(b.id)) {
-      b = duplicateBrush(b);
-      if (orig.current) orig.current.copy = b.id;
-      pickBrush(b.id);
-    }
-    let base: Brush = b;
-    if (!b.dynamics) {
-      // traz o comportamento antigo para os controles novos (mesma sensação, agora editável por curva)
-      const size = legacySizeParam(b.thinning, b.minSize ?? 0.35, b.pressureCurve ?? 1);
-      const po = b.pressureOpacity ?? 0;
-      const dyn: BrushDynamics = {};
-      if (size) dyn.size = size;
-      if (po > 0) dyn.opacity = { on: true, sensor: "pressure", curve: { preset: "linear" }, min: 1 - po };
-      base = { ...b, dynamics: dyn, thinning: 0, pressureOpacity: 0, size: size ? b.size * 1.3 : b.size };
-    }
-    const next = { ...base, ...(typeof p === "function" ? p(base) : p) };
-    registerBrush(next);
-    saveCustomBrushes();
-    if (next.tip?.image || next.texture) saveBrushAssets();
+    editActiveBrush(p, (copy) => { if (orig.current) orig.current.copy = copy; });
     bump((v) => v + 1);
   };
   const tip: DabTip = { ...DEFAULT_TIP, roundness: brush.round ? 1 : 0.35, follow: !brush.round, ...brush.tip };
@@ -245,7 +229,7 @@ export function BrushStudio() {
   const restore = () => {
     const o = orig.current;
     if (!o) return;
-    if (o.copy) { deleteCustomBrush(o.copy); saveCustomBrushes(); pickBrush(o.brush.id); }
+    if (o.copy) { deleteCustomBrush(o.copy); saveCustomBrushes(); syncBrushLib(); pickBrush(o.brush.id); }
     else { registerBrush(o.brush); saveCustomBrushes(); }
     orig.current = { brush: o.brush };
     bump((v) => v + 1);
@@ -402,15 +386,16 @@ export function BrushStudio() {
             <input type="text" maxLength={48} value={brush.label} onChange={(e) => edit({ label: e.target.value.slice(0, 48) || "Pincel" })} />
           </label>
           <label className="field">
-            <span>Categoria</span>
-            <input type="text" maxLength={40} list="bs-groups" value={brush.group ?? ""} placeholder="Sem categoria" onChange={(e) => edit({ group: e.target.value.slice(0, 40) || undefined })} />
-            <datalist id="bs-groups">{[...new Set(listBrushes().map((b) => b.group).filter((g): g is string => !!g))].map((g) => <option key={g} value={g} />)}</datalist>
+            <span>Pasta</span>
+            <select value={folderOf(lib, brush.id)?.id ?? ""} onChange={(e) => moveBrushTo(brush.id, e.target.value)}>
+              {lib.folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+            </select>
           </label>
           <label className="field">
             <span>Dica</span>
             <input type="text" maxLength={200} value={brush.hint} placeholder="Para que serve este pincel" onChange={(e) => edit({ hint: e.target.value.slice(0, 200) })} />
           </label>
-          <p className="hint">Os pincéis aparecem agrupados pela categoria na lista. Para levar a outro computador, use “Exportar” no painel de pincéis.</p>
+          <p className="hint">Mudar de pasta não cria cópia. Para levar a outro computador, exporte a pasta pelo menu dela no painel Subferramenta ou Pincéis.</p>
         </>
       );
       case "texture": {

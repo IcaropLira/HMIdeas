@@ -3,7 +3,10 @@ import App from "./App";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { initBrushAssets, initCustomBrushes } from "./core/brushPresets";
 import { initCspBrushes } from "./components/cspBrushes";
-import { initTheme } from "./core/theme";
+import { useBrushLib } from "./core/brushLibrary";
+import { listBrushes } from "./core/brushes";
+import { initTheme, useTheme } from "./core/theme";
+import { applyUiScale } from "./components/uiScale";
 import "./styles.css";
 import "./fonts";
 
@@ -13,6 +16,10 @@ import "./fonts";
 initCspBrushes();
 initBrushAssets();
 initCustomBrushes();
+useBrushLib.getState().sync(listBrushes()); // 0.30: pastas da biblioteca de pincéis
 initTheme();
+// 0.30: escala da interface (zoom do webview no computador; zoom do CSS com coordenadas corrigidas no navegador/Android)
+applyUiScale(useTheme.getState().uiScale);
+useTheme.subscribe((s, prev) => { if (s.uiScale !== prev.uiScale) applyUiScale(s.uiScale); });
 
 createRoot(document.getElementById("root")!).render(<ErrorBoundary><App /></ErrorBoundary>);

@@ -4,5 +4,5 @@
   "description": "Atualizador automático (Windows, Linux e macOS)",
   "platforms": ["linux", "macOS", "windows"],
   "windows": ["main"],
-  "permissions": ["updater:default", "process:allow-restart"]
+  "permissions": ["updater:default", "process:allow-restart", "core:webview:allow-set-webview-zoom"]
 }

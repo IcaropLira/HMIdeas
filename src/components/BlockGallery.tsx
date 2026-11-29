@@ -13,7 +13,7 @@ import { ToolId, useDoc, useSel, useTool } from "../core/store";
 import { useUI } from "../core/ui";
 import { usePageEdit } from "../core/pageEdit";
 
-const NO_EDIT: BlockKind[] = ["todo", "kanban", "timeline", "table", "calendar", "habit", "progress", "quiz", "chart", "gantt", "sticker", "section", "sheet", "page"];
+const NO_EDIT: BlockKind[] = ["todo", "kanban", "timeline", "table", "calendar", "habit", "progress", "quiz", "chart", "gantt", "sticker", "section", "sheet", "page", "mood", "storyboard"];
 
 export function insertLibItem(item: LibItem, at = viewCenter(), edit = true) {
   const el = makeBlockElement(libSpec(item), at, libSize(item));

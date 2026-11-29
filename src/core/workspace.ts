@@ -4,6 +4,7 @@
 import { create } from "zustand";
 import { DEFAULT_LAYOUT, PHONE_LAYOUT, Layout, makeLayout, normalizeLayout, useLayout } from "./layout";
 import { AccentId, useTheme } from "./theme";
+import { useUI } from "./ui";
 import { DockLayout, PanelId, clampFloats, dockOf, normalizeDock, openPanel, removePanel, togglePanel } from "./docking";
 
 export interface Chrome {
@@ -15,6 +16,10 @@ export interface Chrome {
   statusbar: boolean;
   /** Pílulas flutuantes do topo (caderno/páginas e zoom/salvar) — o visual clássico. */
   pills: boolean;
+  /** 0.30: barra de páginas ao entrar na área (aberta, recolhida numa faixa ou fechada). */
+  pages: "open" | "collapsed" | "closed";
+  /** 0.30: a barra de ferramentas da esquerda encosta na borda da janela, antes dos painéis (como nos programas de pintura). */
+  toolsEdge: boolean;
 }
 
 export interface Workspace {
@@ -27,11 +32,17 @@ export interface Workspace {
   chrome: Chrome;
   /** 0.21: visual que a área aplica ao entrar (tema, destaque) — as áreas "Clip Studio" e "GoodNotes". */
   look?: { theme?: string; accent?: AccentId };
+  /** 0.30: revisão da área pronta; uma área pronta de revisão antiga é trocada pela nova (o nome escolhido fica). */
+  rev?: number;
 }
+
+/** Sobe quando as áreas prontas mudam de verdade (0.30: Painting, Notas e páginas por área). */
+export const PRESET_REV = 2;
 
 export type PresetId = "geral" | "desenho" | "mapas" | "escrita" | "estudos" | "organizacao" | "minimalista" | "clipstudio" | "goodnotes";
 
-const FULL: Chrome = { menubar: true, optionsbar: true, statusbar: true, pills: false };
+const FULL: Chrome = { menubar: true, optionsbar: true, statusbar: true, pills: false, pages: "open", toolsEdge: false };
+const FULL_COLLAPSED: Chrome = { ...FULL, pages: "collapsed" };
 
 export const PRESETS: { id: PresetId; name: string; hint: string; make: () => Omit<Workspace, "id" | "name" | "preset"> }[] = [
   {
@@ -45,7 +56,7 @@ export const PRESETS: { id: PresetId; name: string; hint: string; make: () => Om
   {
     id: "desenho", name: "Desenho", hint: "Caneta, pincéis, cores e camadas à mão",
     make: () => ({
-      chrome: FULL,
+      chrome: FULL_COLLAPSED,
       toolbar: makeLayout({ left: [["select", "pen", "eraser", "blur", "fill", "gradient", "ruler", "liquify", "hand"], ["shape", "line", "text"]] }),
       dock: dockOf({ right: { size: 300, stacks: [{ panels: ["brushes", "props"], size: 1.2 }, { panels: ["colors"], size: 1.1 }, { panels: ["layers", "navigator"], size: 0.9 }] } }), // 0.29: pincéis primeiro
     }),
@@ -53,7 +64,7 @@ export const PRESETS: { id: PresetId; name: string; hint: string; make: () => Om
   {
     id: "mapas", name: "Mapas mentais", hint: "Mapa & quadros, objetos e conexões",
     make: () => ({
-      chrome: FULL,
+      chrome: FULL_COLLAPSED,
       toolbar: makeLayout({ left: [["select", "mindmap", "frame", "text"], ["shape", "line", "pen"], ["blocks", "insert", "templates"]] }),
       dock: dockOf({ right: { size: 320, stacks: [{ panels: ["map", "props"], size: 1.3 }, { panels: ["objects", "navigator"], size: 1 }] } }),
     }),
@@ -61,7 +72,7 @@ export const PRESETS: { id: PresetId; name: string; hint: string; make: () => Om
   {
     id: "escrita", name: "Escrita", hint: "Texto em destaque, pouca coisa na tela",
     make: () => ({
-      chrome: { menubar: true, optionsbar: true, statusbar: true, pills: false },
+      chrome: FULL,
       toolbar: makeLayout({ bottom: [["select", "text", "pen", "eraser", "tape", "hand"], ["pens"], ["blocks", "insert"]] }),
       dock: dockOf({ right: { size: 300, iconic: false, stacks: [{ panels: ["text", "props"], size: 1 }, { panels: ["library"], size: 1 }] } }),
     }),
@@ -69,7 +80,7 @@ export const PRESETS: { id: PresetId; name: string; hint: string; make: () => Om
   {
     id: "estudos", name: "Estudos", hint: "Biblioteca de blocos, grafos, matemática e modelos",
     make: () => ({
-      chrome: FULL,
+      chrome: FULL_COLLAPSED,
       toolbar: makeLayout({ left: [["select", "pen", "text", "eraser", "tape", "laser", "hand"], ["shape", "line"]], bottom: [["vertex", "edge", "science", "mindmap"], ["blocks", "insert", "templates"]] }),
       dock: dockOf({ right: { size: 330, stacks: [{ panels: ["study", "library", "materials"], size: 1.3 }, { panels: ["science", "props"], size: 1 }] } }),
     }),
@@ -77,8 +88,8 @@ export const PRESETS: { id: PresetId; name: string; hint: string; make: () => Om
   {
     id: "organizacao", name: "Organização", hint: "Objetos e camadas à esquerda; alinhar e transformar à direita",
     make: () => ({
-      chrome: FULL,
-      toolbar: makeLayout({ bottom: [["select", "pen", "text", "eraser", "hand"], ["shape", "line"], ["blocks", "insert"]] }),
+      chrome: { ...FULL_COLLAPSED, toolsEdge: true },
+      toolbar: makeLayout({ left: [["select", "hand"], ["pen", "eraser", "text", "shape", "line"], ["blocks", "insert"]] }),
       dock: dockOf({
         left: { size: 280, stacks: [{ panels: ["objects", "layers"], size: 1 }] },
         right: { size: 290, stacks: [{ panels: ["organize", "align"], size: 1.2 }, { panels: ["transform", "props"], size: 1 }] },
@@ -86,21 +97,21 @@ export const PRESETS: { id: PresetId; name: string; hint: string; make: () => Om
     }),
   },
   {
-    id: "clipstudio", name: "Painting", hint: "Para pintar: tema escuro, ferramentas à esquerda com subferramentas, propriedades, tamanho do pincel e roda de cores; navegador e camadas à direita",
+    id: "clipstudio", name: "Painting", hint: "Para pintar: tema escuro, ferramentas na borda esquerda, subferramentas em pastas, propriedades, tamanho do pincel e roda de cores; navegador, propriedades da camada e camadas à direita",
     make: () => ({
-      chrome: FULL,
+      chrome: { menubar: true, optionsbar: true, statusbar: true, pills: false, pages: "closed", toolsEdge: true },
       look: { theme: "clipstudio", accent: "blue" },
-      toolbar: makeLayout({ left: [["hand", "select", "pen", "eraser", "blur", "picker", "shape", "line", "fill", "gradient", "ruler", "liquify", "text", "tape", "laser", "view"]] }),
+      toolbar: makeLayout({ left: [["hand", "select", "pen", "eraser", "blur", "fill", "gradient", "picker", "shape", "line", "text", "ruler", "liquify", "tape"], ["colorchips", "toolsliders"]] }),
       dock: dockOf({
-        left: { size: 262, stacks: [{ panels: ["subtools"], size: 0.9 }, { panels: ["props"], size: 1.1 }, { panels: ["brushsize"], size: 0.9 }, { panels: ["colorwheel", "colors"], size: 1.2 }] },
-        right: { size: 290, stacks: [{ panels: ["navigator"], size: 0.7 }, { panels: ["layers", "layerprops", "history"], size: 1.5 }] }, // 0.29: Propriedades da camada vira aba (repetia o que já está em Camadas)
+        left: { size: 256, stacks: [{ panels: ["subtools"], size: 1.25 }, { panels: ["toolprops"], size: 1.2 }, { panels: ["brushsize"], size: 0.72 }, { panels: ["colorwheel", "colors"], size: 0.95 }] },
+        right: { size: 268, stacks: [{ panels: ["navigator"], size: 0.72 }, { panels: ["layerprops"], size: 0.42 }, { panels: ["layers", "history"], size: 1.5 }] },
       }),
     }),
   },
   {
     id: "goodnotes", name: "Notas", hint: "Para anotar: barra azul de ferramentas em cima, canetas, 3 espessuras e cores logo abaixo; só a folha no resto",
     make: () => ({
-      chrome: { menubar: false, optionsbar: false, statusbar: false, pills: true },
+      chrome: { menubar: false, optionsbar: false, statusbar: false, pills: true, pages: "closed", toolsEdge: false },
       look: { theme: "goodnotes", accent: "blue" },
       toolbar: makeLayout({ top: [["hand", "pen", "eraser", "select", "text", "shape", "insert", "blocks", "tape", "laser"], ["penbar"]] }),
       dock: dockOf({}),
@@ -109,7 +120,7 @@ export const PRESETS: { id: PresetId; name: string; hint: string; make: () => Om
   {
     id: "minimalista", name: "Minimalista", hint: "Só o quadro e as barras flutuantes (o visual clássico)",
     make: () => ({
-      chrome: { menubar: false, optionsbar: false, statusbar: false, pills: true },
+      chrome: { menubar: false, optionsbar: false, statusbar: false, pills: true, pages: "open", toolsEdge: false },
       toolbar: normalizeLayout(typeof window !== "undefined" && window.innerWidth < 640 ? PHONE_LAYOUT : DEFAULT_LAYOUT),
       dock: dockOf({}),
     }),
@@ -118,13 +129,14 @@ export const PRESETS: { id: PresetId; name: string; hint: string; make: () => Om
 
 export const presetWorkspace = (id: PresetId): Workspace => {
   const p = PRESETS.find((x) => x.id === id) ?? PRESETS[0];
-  return { id: p.id, name: p.name, preset: p.id, ...p.make() };
+  return { id: p.id, name: p.name, preset: p.id, rev: PRESET_REV, ...p.make() };
 };
 
 const cleanChrome = (raw: unknown, d: Chrome): Chrome => {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const b = (k: keyof Chrome) => (typeof r[k] === "boolean" ? (r[k] as boolean) : d[k]);
-  return { menubar: b("menubar"), optionsbar: b("optionsbar"), statusbar: b("statusbar"), pills: b("pills") };
+  const b = (k: "menubar" | "optionsbar" | "statusbar" | "pills" | "toolsEdge") => (typeof r[k] === "boolean" ? (r[k] as boolean) : d[k]);
+  const pages = r.pages === "open" || r.pages === "collapsed" || r.pages === "closed" ? r.pages : d.pages;
+  return { menubar: b("menubar"), optionsbar: b("optionsbar"), statusbar: b("statusbar"), pills: b("pills"), pages, toolsEdge: b("toolsEdge") };
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -139,6 +151,7 @@ export function normalizeWorkspace(raw: any, fallbackId: string): Workspace | nu
     dock: raw.dock ? normalizeDock(raw.dock) : base.dock,
     toolbar: raw.toolbar ? normalizeLayout(raw.toolbar) : base.toolbar,
     chrome: cleanChrome(raw.chrome, base.chrome),
+    ...(typeof raw.rev === "number" ? { rev: raw.rev } : {}),
     ...(raw.look && typeof raw.look === "object" ? { look: { ...(typeof raw.look.theme === "string" ? { theme: raw.look.theme.slice(0, 60) } : {}), ...(typeof raw.look.accent === "string" ? { accent: raw.look.accent as AccentId } : {}) } } : base.look ? { look: base.look } : {}),
   };
 }
@@ -156,7 +169,10 @@ export function normalizeList(raw: any): Workspace[] {
   const OLD: Record<string, string> = { "Clip Studio": "Painting", GoodNotes: "Notas" };
   const out = PRESETS.map((p) => {
     const w = list.find((x) => x.id === p.id);
-    return w ? (OLD[w.name] ? { ...w, name: p.name } : w) : presetWorkspace(p.id);
+    if (!w) return presetWorkspace(p.id);
+    // 0.30: área pronta de revisão antiga vira a nova (o layout antigo tinha os problemas corrigidos); o nome escolhido fica
+    if ((w.rev ?? 1) < PRESET_REV) { const fresh = presetWorkspace(p.id); return { ...fresh, name: OLD[w.name] || w.name === p.name ? p.name : w.name }; }
+    return OLD[w.name] ? { ...w, name: p.name } : w;
   });
   return [...out, ...list.filter((w) => !PRESETS.some((p) => p.id === w.id))];
 }
@@ -218,6 +234,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
     set({ activeId: w.id, dock: w.dock, chrome: w.chrome });
     useLayout.getState().setLayout(w.toolbar);
     applyLook(w);
+    applyPages(w.chrome.pages);
     save();
   };
   const freshId = () => `ws-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -293,12 +310,28 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
   };
 });
 
+/** Barra de páginas como a área pede (em tela estreita nunca abre sozinha: ocuparia o desenho). */
+function applyPages(p: Chrome["pages"]) {
+  if (typeof window === "undefined") return;
+  const ui = useUI.getState();
+  if (p === "closed") { if (ui.sidebarOpen) ui.setSidebar(false); return; }
+  if (window.innerWidth < 900) return;
+  if (ui.pagesCollapsed !== (p === "collapsed")) ui.setPagesCollapsed(p === "collapsed");
+  if (!useUI.getState().sidebarOpen) useUI.getState().setSidebar(true);
+}
+
 /** Liga a barra de ferramentas (useLayout) à área ativa e recupera janelas fora da tela. */
 export function initWorkspaces(): () => void {
   const st = useWorkspace.getState();
   const w = st.list.find((x) => x.id === st.activeId);
-  if (w) useLayout.getState().setLayout(w.toolbar);
+  if (w) { useLayout.getState().setLayout(w.toolbar); applyPages(w.chrome.pages); }
   initLook();
+  // abrir/fechar/recolher a barra de páginas fica guardado na área ativa
+  const unsubPages = useUI.subscribe((s, prev) => {
+    if (s.sidebarOpen === prev.sidebarOpen && s.pagesCollapsed === prev.pagesCollapsed) return;
+    const pages: Chrome["pages"] = !s.sidebarOpen ? "closed" : s.pagesCollapsed ? "collapsed" : "open";
+    if (useWorkspace.getState().chrome.pages !== pages) useWorkspace.getState().setChrome({ pages });
+  });
   const unsub = useLayout.subscribe((s, prev) => {
     if (s.layout === prev.layout) return;
     const { list, activeId } = useWorkspace.getState();
@@ -308,7 +341,7 @@ export function initWorkspaces(): () => void {
   const fix = () => useWorkspace.getState().updateDock((L) => clampFloats(L, window.innerWidth, window.innerHeight));
   fix();
   window.addEventListener("resize", fix);
-  return () => { unsub(); window.removeEventListener("resize", fix); };
+  return () => { unsub(); unsubPages(); window.removeEventListener("resize", fix); };
 }
 
 // atalhos usados pelos comandos e menus

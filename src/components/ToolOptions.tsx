@@ -28,7 +28,7 @@ const COLORS = ["#1B2233", "#2F4B8F", "#C8372D", "#2F7D5B", "#D98A1F", "#7B4FB5"
 const FILLS: (string | null)[] = [null, "#C9D6F2", "#F6D5D2", "#CFE8DB", "#F7E3BD", "#DDE1EA", "#FFFFFF"];
 
 /** Dica da ferramenta: um "i" com o texto no balão (antes era uma frase longa na barra). */
-function Hint({ children }: { children: ReactNode }) {
+export function Hint({ children }: { children: ReactNode }) {
   const txt = typeof children === "string" ? children : Array.isArray(children) ? children.join("") : String(children ?? "");
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   return (

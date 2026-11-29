@@ -148,6 +148,8 @@ HM Ideas é um app próprio de quadro branco + caderno de anotações com caneta
 - [x] 0.27 (Balde e degradê): balde de tinta (todas as camadas / só a ativa / só referência, tolerância, fechar falhas, áreas abertas,
   tinta por baixo das linhas) e degradê linear/radial (até a cor secundária ou transparente)
 - [ ] 0.27: preenchimento vetorial (hoje é imagem PNG); degradê em várias cores e editável depois; balde "fechar e preencher" com laço
+- [x] 0.28 (Polimento de UI/UX): layout próprio de celular, editor de texto no celular, Home com criação por ícones, painéis mais limpos
+- [ ] 0.28: Tab no corpo da página cria mapa mental e prende a navegação por teclado; grade de ícones do painel Camadas densa; revisar modo escuro
 - [ ] M3: **Reconhecimento de formas, escrita→texto, busca em manuscrito**, templates, adesivos, áudio
 
 ## Brushes (pincéis)
@@ -754,3 +756,15 @@ O dono NÃO baixa zip a cada mudança. Ele aplica **patches** com `npm run patch
 - `useTool`: `fillSource` (all/layer/reference), `fillTolerance`, `fillGap` (px de tela × dpr), `fillOpen`, `fillUnder`, `gradientKind`,
   `gradientToClear` (persistidos). Ferramentas `fill` (Shift+G) e `gradient` (Shift+D; Shift trava 15°; a linha do arraste usa
   `Renderer.setWarpOverlay`). Opções com ícones/amostras em `ToolOptions`.
+
+### Polimento de UI/UX (0.28)
+- Auditoria em 1440/768/375 px. `core/layout.ts`: `PHONE_LAYOUT` (2 barras embaixo: ferramentas + desfazer/inserir/opções/camadas; cores à
+  direita). O espaço "Minimalista" usa esse layout quando `innerWidth < 640`. O layout padrão não traz mais mapa mental/moldura na barra da
+  esquerda (ficaram numa barra própria); o espaço "Geral" põe `mindmap`/`frame` embaixo.
+- Barras horizontais das docas rolam na horizontal (sem barra de rolagem visível) em vez de vazar a pílula.
+- `TextDocView`: no celular (< 760 px) o painel lateral começa fechado, é sólido, tem véu (`.td-scrim`) que fecha ao tocar e fecha sozinho ao
+  pular para uma página; a barra de cima rola e as migalhas somem.
+- Home: "Documento de texto" e "Tamanho livre" viraram botões com ícone (`.nb-create-btn`) ao lado dos formatos; fileiras com degradê de
+  continuação (máscara) nas bordas; card mostra ponto "aberto agora" + "Texto" ou "N pág." + tempo.
+- Painel Objetos: "Mostrar tudo"/"Destravar tudo" viraram ícones, ajuda foi para um `Hint` (exportado de `ToolOptions`), estado vazio com ícone
+  (`.obj-empty`); texto de enchimento do painel Propriedades removido.

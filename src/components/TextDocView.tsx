@@ -88,7 +88,8 @@ function Editor({ text, sub }: { text: TextDoc; sub: string }) {
   const host = useRef<HTMLDivElement>(null);
   const pb = useRef<PageBlocks | null>(null);
   const lastMd = useRef<string>("");
-  const [side, setSide] = useState<Side>("pages");
+  // no celular a lateral começa fechada (ela cobre o texto)
+  const [side, setSide] = useState<Side>(() => (typeof window !== "undefined" && window.innerWidth < 760 ? null : "pages"));
   const [pop, setPop] = useState<"look" | "export" | "icon" | "cover" | "color" | null>(null);
   const [focus, setFocus] = useState(false);
   const [caret, setCaret] = useState("text");
@@ -101,7 +102,7 @@ function Editor({ text, sub }: { text: TextDoc; sub: string }) {
   const md = current ? current.md : text.md;
   const title = current ? current.title : text.title;
   const icon = current ? current.icon : text.icon;
-  const go = (id: string) => { flushText(); useTextView.getState().set({ sub: id }); };
+  const go = (id: string) => { flushText(); useTextView.getState().set({ sub: id }); if (window.innerWidth < 760) setSide(null); };
   const live = () => useDoc.getState().doc.text;
   const curSub = () => useTextView.getState().sub;
   const setMd = (m: string) => {
@@ -326,6 +327,8 @@ function Editor({ text, sub }: { text: TextDoc; sub: string }) {
 
       <div className="td-body">
         {!focus && side && (
+          <>
+          <div className="td-scrim" onClick={() => setSide(null)} aria-hidden="true" />
           <aside className="td-side">
             {side === "pages" && (
               <>
@@ -385,6 +388,7 @@ function Editor({ text, sub }: { text: TextDoc; sub: string }) {
               </div>
             )}
           </aside>
+          </>
         )}
         <main className="td-scroll">
           {!current && <div className="td-cover" style={{ background: `linear-gradient(135deg, ${text.color}, ${mix(text.color, 0.45)})` }} />}

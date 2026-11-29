@@ -8,7 +8,7 @@ import { create } from "zustand";
 export type ItemId =
   | "select" | "pen" | "text" | "eraser" | "laser" | "hand" | "shape" | "line" | "mindmap" | "frame" | "vertex" | "edge"
   | "undo" | "redo" | "options" | "colors" | "size" | "brushes" | "blocks" | "insert" | "templates" | "science" | "mapPanel"
-  | "layers" | "paper" | "finger" | "quick" | "tape" | "pens" | "penbar" | "picker" | "view";
+  | "layers" | "paper" | "finger" | "quick" | "tape" | "pens" | "penbar" | "picker" | "view" | "ruler";
 
 export const ITEMS: { id: ItemId; label: string; hint: string; kind: "tool" | "action" | "widget" }[] = [
   { id: "select", label: "Selecionar / laço", hint: "Selecionar e laço", kind: "tool" },
@@ -42,6 +42,7 @@ export const ITEMS: { id: ItemId; label: string; hint: string; kind: "tool" | "a
   { id: "finger", label: "Desenhar com o dedo", hint: "Liga/desliga o dedo desenhando", kind: "action" },
   { id: "penbar", label: "Faixa de canetas (GoodNotes)", hint: "Tipos de caneta, 3 espessuras e cores num toque", kind: "widget" },
   { id: "picker", label: "Conta-gotas", hint: "Pegar uma cor do desenho", kind: "action" },
+  { id: "ruler", label: "Réguas", hint: "Linear, paralela, radial, concêntrica, simetria e perspectiva", kind: "tool" },
   { id: "view", label: "Girar/espelhar tela", hint: "Girar a vista e espelhar (sem mudar o desenho)", kind: "widget" },
 ];
 const IDS = ITEMS.map((i) => i.id);

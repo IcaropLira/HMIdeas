@@ -46,7 +46,7 @@ export const PRESETS: { id: PresetId; name: string; hint: string; make: () => Om
     id: "desenho", name: "Desenho", hint: "Caneta, pincéis, cores e camadas à mão",
     make: () => ({
       chrome: FULL,
-      toolbar: makeLayout({ left: [["select", "pen", "eraser", "hand"], ["shape", "line", "text"], ["options"]], bottom: [["size"]] }),
+      toolbar: makeLayout({ left: [["select", "pen", "eraser", "ruler", "hand"], ["shape", "line", "text"], ["options"]], bottom: [["size"]] }),
       dock: dockOf({ right: { size: 300, stacks: [{ panels: ["colors"], size: 1.1 }, { panels: ["brushes", "props"], size: 1.2 }, { panels: ["layers", "navigator"], size: 0.9 }] } }),
     }),
   },
@@ -90,7 +90,7 @@ export const PRESETS: { id: PresetId; name: string; hint: string; make: () => Om
     make: () => ({
       chrome: FULL,
       look: { theme: "clipstudio", accent: "blue" },
-      toolbar: makeLayout({ left: [["hand", "select", "pen", "eraser", "picker", "shape", "line", "text", "tape", "laser", "view"]] }),
+      toolbar: makeLayout({ left: [["hand", "select", "pen", "eraser", "picker", "shape", "line", "ruler", "text", "tape", "laser", "view"]] }),
       dock: dockOf({
         left: { size: 262, stacks: [{ panels: ["subtools"], size: 0.9 }, { panels: ["props"], size: 1.1 }, { panels: ["brushsize"], size: 0.9 }, { panels: ["colorwheel", "colors"], size: 1.2 }] },
         right: { size: 290, stacks: [{ panels: ["navigator"], size: 0.8 }, { panels: ["layerprops"], size: 0.6 }, { panels: ["layers", "history"], size: 1.3 }] },

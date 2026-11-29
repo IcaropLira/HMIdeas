@@ -9,6 +9,7 @@ import { BlockSpec, cleanBlock } from "./blocks";
 import { PageSize, cleanPageSize } from "./pageSize";
 
 import { cleanAssets } from "./assets";
+import { Ruler, cleanRulers } from "./rulers";
 export type ID = string;
 
 /** Ponto de tinta em coordenadas do MUNDO (não da tela). */
@@ -483,6 +484,8 @@ export interface Page {
   parentPage?: ID;
   /** Fundo transparente (0.18): xadrez na tela, transparente ao exportar PNG/SVG. */
   transparent?: boolean;
+  /** Réguas da página (0.22): linear, paralela, radial, concêntrica, simetria, perspectiva. */
+  rulers?: Ruler[];
 }
 
 /** Metadados do documento (0.18, "Novo documento"): nome, resolução e unidade de trabalho, modo de cor. */
@@ -701,6 +704,7 @@ export function normalizeDoc(raw: unknown): HirakuDoc {
       recordings: cleanRecordings(p.recordings),
       parentPage: typeof p.parentPage === "string" && p.parentPage ? p.parentPage : undefined,
       transparent: p.transparent === true ? true : undefined,
+      rulers: cleanRulers(p.rulers),
     })),
     ...(cleanDocMeta(d.meta) ? { meta: cleanDocMeta(d.meta) } : {}),
     ...(cleanAssets(d.assets) ? { assets: cleanAssets(d.assets) } : {}),

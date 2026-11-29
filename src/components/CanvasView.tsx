@@ -33,10 +33,12 @@ import { hiddenIds } from "../core/groups";
 import { loadFonts } from "../core/text";
 import { useGroupCtx } from "../core/groupActions";
 import { wheelFlip } from "../core/pageView";
+import { StrokeGuide, beginGuide, makeRuler, rulerHandleAt, Ruler } from "../core/rulers";
+import { endRulerPreview, pageRulers, previewRulers, useRulerUI } from "./rulerActions";
 import { makeEdge, makeVertex, nextVertexName, useEdgeLabel, useGraphTool, vertexAt } from "../core/graphEdit";
 
 interface Smoothed { x: number; y: number; p: number; t: number }
-type Mode = "ink" | "erase" | "shape" | "linear" | "select" | "text" | "frame" | "tape" | "laser" | "laserpen" | "graph";
+type Mode = "ink" | "erase" | "shape" | "linear" | "select" | "text" | "frame" | "tape" | "laser" | "laserpen" | "graph" | "ruler";
 
 const isShapeTool = (t: string): t is ShapeType => (SHAPE_TYPES as string[]).includes(t);
 const isLinearTool = (t: string): t is LinearType => t === "line" || t === "arrow";
@@ -149,6 +151,10 @@ export function CanvasView() {
     let linType: LinearType = "arrow";
     let linStart: Pt = { x: 0, y: 0 };
     let linEl: LinearElement | null = null;
+    // réguas (0.22): criar arrastando, mover a régua ou uma alça; o traço da caneta passa pelo guia
+    let rulerBase: HirakuDoc | null = null;
+    let rulerDrag: { kind: "new"; start: Pt; id: string; moved: boolean } | { kind: "handle"; id: string; h: "a" | "b" | "c" } | { kind: "move"; id: string; grab: Pt; orig: Ruler } | null = null;
+    let guide: StrokeGuide | null = null;
     // ferramentas de grafo: arraste a partir de um vértice
     let graphFrom: NodeElement | null = null;
     let graphStart = { x: 0, y: 0 };
@@ -163,6 +169,21 @@ export function CanvasView() {
     const bindTol = () => 8 / useView.getState().camera.zoom;
     const bindHintUI = (hint: Pt[] | null) =>
       renderer.setSelectionUI({ frame: null, outlines: [], marquee: null, lineEdit: null, bindHint: hint });
+
+    const rulersOf = (d: HirakuDoc): Ruler[] => d.pages.find((p) => p.id === useDoc.getState().activePageId)?.rulers ?? [];
+    const newRuler = (id: string, a: Pt, b: Pt): Ruler => {
+      const t = useTool.getState();
+      return makeRuler(id, t.rulerKind, a, b, { points: t.rulerPoints, count: t.rulerCount, mirror: t.rulerMirror });
+    };
+    const segDist = (p: Pt, a: Pt, b: Pt) => {
+      const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+      if (!l2) return Math.hypot(p.x - a.x, p.y - a.y);
+      const u = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2));
+      return Math.hypot(p.x - a.x - dx * u, p.y - a.y - dy * u);
+    };
+
+    /** Ponto preso à régua (sem régua = o mesmo ponto). */
+    const guided = (pt: InkPoint): InkPoint => (guide ? guide.apply(pt) : pt);
 
     const worldPoint = (x: number, y: number, p: number): InkPoint => {
       const w = screenToWorld(useView.getState().camera, x, y);
@@ -186,7 +207,7 @@ export function CanvasView() {
       const out = stab ? stab.push({ x: t.x, y: t.y, p: t.p, t: t.t }) : [{ x: t.x, y: t.y, p: t.p, t: t.t }];
       return out.map((q) => {
         smP += (q.p - smP) * 0.6;
-        return worldPoint(q.x, q.y, smP);
+        return guided(worldPoint(q.x, q.y, smP));
       });
     };
 
@@ -321,12 +342,19 @@ export function CanvasView() {
       renderer.drawEraserCursor(s.x, s.y, radiusPx);
     };
 
+    const syncRulers = () => {
+      const page = selectActivePage(useDoc.getState());
+      const t = useTool.getState();
+      renderer.setRulers(page.rulers, t.tool === "ruler" ? useRulerUI.getState().active : null, t.rulersSnap, t.tool === "ruler");
+    };
+
     const syncDoc = () => {
       const page = selectActivePage(useDoc.getState());
       renderer.setPaper(page.paper, page.background, page.paperScale ?? 1, page.lineColor ?? null);
       renderer.setTransparent(!!page.transparent && !!page.size);
       renderer.setSheet(page.size ?? null);
       renderer.syncPage(page.elements, page.layers, hiddenIds(page));
+      syncRulers();
       // Poda ids de elementos que não existem mais (apagados, desfeitos…).
       const alive = new Set(page.elements.map((e) => e.id));
       const ids = useSel.getState().ids;
@@ -380,7 +408,9 @@ export function CanvasView() {
         useAlgo.subscribe((s, prev) => { if (s.overlay !== prev.overlay) renderer.setAlgoOverlay(s.overlay); }),
         // O texto em edição some do canvas (a <textarea> o substitui).
         useEdit.subscribe((s) => renderer.setHidden(s.session?.id ?? null)),
+        useRulerUI.subscribe(() => syncRulers()),
         useTool.subscribe((s, prev) => {
+          if (s.rulersSnap !== prev.rulersSnap || s.tool !== prev.tool) syncRulers();
           if (s.laserColor !== prev.laserColor || s.laserTrail !== prev.laserTrail || s.laserHold !== prev.laserHold) renderer.laserConfig({ color: s.laserColor, trail: s.laserTrail, hold: s.laserHold });
           if (s.tool === prev.tool) return;
           if (s.tool !== "laser") renderer.laserHide();
@@ -464,6 +494,28 @@ export function CanvasView() {
                   useUI.getState().showToast("Arraste de um vértice até outro para ligar (soltar no vazio cria um vértice novo).");
                 }
               }
+            } else if (t.tool === "ruler") {
+              mode = "ruler";
+              const cam = useView.getState().camera;
+              const P = screenToWorld(cam, s.x, s.y);
+              const tol = (s.pointerType === "mouse" ? 8 : 16) / cam.zoom;
+              const rs = pageRulers();
+              rulerBase = useDoc.getState().doc;
+              rulerDrag = null;
+              for (let i = rs.length - 1; i >= 0 && !rulerDrag; i--) {
+                const h = rulerHandleAt(rs[i], P, tol);
+                if (h) rulerDrag = { kind: "handle", id: rs[i].id, h };
+              }
+              for (let i = rs.length - 1; i >= 0 && !rulerDrag; i--) {
+                const r = rs[i];
+                const seg = r.kind === "line" || r.kind === "parallel" || r.kind === "symmetry" || (r.kind === "perspective" && r.points !== 1);
+                const hit = seg ? segDist(P, r.a, r.b) <= tol
+                  : r.kind === "concentric" ? Math.abs(Math.hypot(P.x - r.a.x, P.y - r.a.y) - Math.hypot(r.b.x - r.a.x, r.b.y - r.a.y)) <= tol
+                  : false;
+                if (hit) rulerDrag = { kind: "move", id: r.id, grab: P, orig: r };
+              }
+              if (rulerDrag) useRulerUI.getState().set(rulerDrag.id);
+              else rulerDrag = { kind: "new", start: P, id: newId(), moved: false };
             } else if (t.tool === "laserpen") {
               mode = "laserpen";
               renderer.laserPenStart(screenToWorld(useView.getState().camera, s.x, s.y));
@@ -503,12 +555,20 @@ export function CanvasView() {
               if (eraserInk) eraseMode = t.eraserMode;
               startFilters(s);
               raw = { x: s.x, y: s.y, p: s.pressure, t: s.time };
-              points = [worldPoint(s.x, s.y, s.pressure)];
               const pg0 = selectActivePage(useDoc.getState());
+              const p0 = worldPoint(s.x, s.y, s.pressure);
+              guide = null;
+              if (t.rulersSnap && pg0.rulers?.length) {
+                const z = useView.getState().camera.zoom;
+                const g = beginGuide(pg0.rulers, p0, 24 / z, 10 / z);
+                if (g.constrained || g.copies.length) guide = eraserInk ? { ...g, copies: [] } : g;
+              }
+              points = [guided(p0)];
               renderer.beginLive(inkStyle(), activeLayerId(pg0));
+              if (guide?.copies.length) renderer.setLiveCopies(guide.copies);
               renderer.updateLive(points);
               holdAt = null;
-              if (!eraserInk) armHold(s.x, s.y);
+              if (!eraserInk && !guide?.constrained) armHold(s.x, s.y);
             }
           },
 
@@ -526,6 +586,32 @@ export function CanvasView() {
               const preview = makeEdge(graphFrom, tip, { directed: useGraphTool.getState().directed });
               renderer.previewElement(target && target.id !== graphFrom.id ? preview : { ...preview, endBinding: null, points: [preview.points[0], graphEnd] });
               bindHintUI(target && target.id !== graphFrom.id ? outlinePath(target) : null);
+              return;
+            }
+            if (mode === "ruler" && rulerDrag) {
+              const s = samples[samples.length - 1];
+              const cam = useView.getState().camera;
+              const P = screenToWorld(cam, s.x, s.y);
+              const d = rulerDrag;
+              if (d.kind === "new") {
+                if (!d.moved && Math.hypot(P.x - d.start.x, P.y - d.start.y) * cam.zoom < 5) return;
+                d.moved = true;
+                let to = P;
+                if (s.shift) to = snapAngle(d.start, to);
+                previewRulers([...(rulerBase ? rulersOf(rulerBase) : []), newRuler(d.id, d.start, to)]);
+              } else {
+                const rs = rulerBase ? rulersOf(rulerBase) : [];
+                previewRulers(rs.map((r) => {
+                  if (r.id !== d.id) return r;
+                  if (d.kind === "handle") {
+                    const other = d.h === "a" ? r.b : r.a;
+                    return { ...r, [d.h]: s.shift && d.h !== "c" ? snapAngle(other, P) : P };
+                  }
+                  const dx = P.x - d.grab.x, dy = P.y - d.grab.y;
+                  const mv = (q: Pt) => ({ x: q.x + dx, y: q.y + dy });
+                  return { ...d.orig, a: mv(d.orig.a), b: mv(d.orig.b), ...(d.orig.c ? { c: mv(d.orig.c) } : {}) };
+                }));
+              }
               return;
             }
             if (mode === "laser") { samples.forEach((p) => renderer.laserPoint(p.x, p.y, true)); return; }
@@ -584,11 +670,11 @@ export function CanvasView() {
                 }
               }
             }
-            if (added && !eraserInk) { const last = samples[samples.length - 1]; armHold(last.x, last.y); }
+            if (added && !eraserInk && !guide?.constrained) { const last = samples[samples.length - 1]; armHold(last.x, last.y); }
             if (eraserInk) { const last = samples[samples.length - 1]; renderer.drawEraserCursor(last.x, last.y, useTool.getState().eraserSize / 2); }
             if (added || predicted?.length) {
               // Previsão da caneta: só o traço ao vivo a enxerga (nunca entra em `points`).
-              const ahead = predicted?.length ? predicted.map((q) => worldPoint(q.x, q.y, smP)) : undefined;
+              const ahead = predicted?.length ? predicted.map((q) => guided(worldPoint(q.x, q.y, smP))) : undefined;
               renderer.updateLive(points, ahead); // uma vez por evento, não por amostra
             }
           },
@@ -620,6 +706,22 @@ export function CanvasView() {
               useDoc.getState().addElements(added);
               useSel.getState().set([added[0].type === "node" ? added[0].id : from.id]);
               if (g.weighted) useEdgeLabel.getState().open(edge.id);
+              return;
+            }
+            if (mode === "ruler") {
+              const d = rulerDrag, base = rulerBase;
+              rulerDrag = null; rulerBase = null;
+              if (!d || !base) return;
+              if (d.kind === "new" && !d.moved) {
+                // toque sem arrastar: régua padrão centrada no toque
+                const z = useView.getState().camera.zoom, k = useTool.getState().rulerKind, L = 220 / z;
+                const r = k === "symmetry" ? newRuler(d.id, d.start, { x: d.start.x, y: d.start.y - L })
+                  : k === "perspective" && useTool.getState().rulerPoints !== 1 ? newRuler(d.id, { x: d.start.x - L * 1.5, y: d.start.y }, { x: d.start.x + L * 1.5, y: d.start.y })
+                  : newRuler(d.id, k === "line" || k === "parallel" ? { x: d.start.x - L / 2, y: d.start.y } : d.start, { x: d.start.x + L / 2, y: d.start.y });
+                previewRulers([...rulersOf(base), r]);
+              }
+              if (d.kind === "new") useRulerUI.getState().set(d.id);
+              endRulerPreview(base);
               return;
             }
             if (mode === "laser") { renderer.laserEnd(); return; }
@@ -684,18 +786,21 @@ export function CanvasView() {
               // Linha de chegada: com catch-up a ponta alcança o cursor e o traço termina EXATAMENTE onde a caneta soltou.
               if (engineCfg.catchUp) {
                 for (const q of stab?.finish({ x: raw.x, y: raw.y, p: raw.p, t: raw.t }, true) ?? []) {
-                  const pt = worldPoint(q.x, q.y, smP);
+                  const pt = guided(worldPoint(q.x, q.y, smP));
                   if (accept(pt)) points.push(pt);
                 }
-                const exactEnd = worldPoint(raw.x, raw.y, smP);
+                const exactEnd = guided(worldPoint(raw.x, raw.y, smP));
                 if (accept(exactEnd)) points.push(exactEnd);
               }
             }
-            const held = holdShape;
+            const ruled = !!guide?.constrained;
+            const copies = guide?.copies ?? [];
+            guide = null;
+            const held = ruled ? null : holdShape;
             clearTimeout(holdTimer); holdTimer = undefined; holdShape = null; holdAt = null;
             if (held) renderer.previewElement(null);
             // rabisco em vai-e-vem por cima de algo = apagar
-            if (!held && !eraserInk && useTool.getState().scribbleErase && isScribble(points)) {
+            if (!held && !ruled && !eraserInk && useTool.getState().scribbleErase && isScribble(points)) {
               const cam = useView.getState().camera;
               const targets = scribbleTargets(points, interactiveElements(selectActivePage(useDoc.getState())), Math.max(style.width, 6 / cam.zoom));
               if (targets.length) {
@@ -706,15 +811,15 @@ export function CanvasView() {
                 return;
               }
             }
-            const shaped = held ?? (!eraserInk && points.length > 3 && useTool.getState().recognize ? recognizedElements(points, style) : null);
+            const shaped = held ?? (!eraserInk && !ruled && !copies.length && points.length > 3 && useTool.getState().recognize ? recognizedElements(points, style) : null);
             if (shaped) {
               useDoc.getState().addElements(shaped);
             } else if (points.length) {
               const ink = inkStyle();
-              useDoc.getState().addElement({
+              const make = (pts: InkPoint[]): StrokeElement => ({
                 id: newId(),
                 type: "stroke",
-                points,
+                points: pts,
                 color: ink.color,
                 width: ink.width,
                 sens: ink.sens,
@@ -723,6 +828,9 @@ export function CanvasView() {
                 opacity: ink.opacity,
                 dyn: ink.dyn,
               });
+              // simetria: o traço e as cópias entram juntos (um passo de desfazer)
+              if (copies.length) useDoc.getState().addElements([make(points), ...copies.map((f) => make(points.map(f)))]);
+              else useDoc.getState().addElement(make(points));
             }
             // Primeiro grava no documento (o sync desenha o traço final), depois limpa o ao vivo.
             renderer.endLive();
@@ -733,6 +841,7 @@ export function CanvasView() {
           drawCancel() {
             if (mode === "text") return;
             if (mode === "graph") { renderer.previewElement(null); graphFrom = null; selectCtl.refresh(); return; }
+            if (mode === "ruler") { if (rulerBase) useDoc.getState().cancelPreview(rulerBase); rulerBase = null; rulerDrag = null; return; }
             if (mode === "laser") { renderer.laserEnd(); return; }
             if (mode === "laserpen") { renderer.laserPenEnd(); return; }
             if (mode === "select") {
@@ -753,6 +862,7 @@ export function CanvasView() {
               selectCtl.refresh();
             } else {
               clearHold(); holdAt = null;
+              guide = null;
               renderer.endLive();
               points = [];
               eraserInk = false;
@@ -805,7 +915,7 @@ export function CanvasView() {
           getTool: () => useTool.getState().tool,
           // Com Selecionar, o dedo seleciona/arrasta; pan e zoom ficam com 2 dedos.
           getView: () => { const v = useView.getState(); return { rot: v.rot, flip: v.flip }; },
-          getFingerDraws: () => useTool.getState().fingerDraws || ["select", "mindmap", "frame", "laser", "laserpen", "tape"].includes(useTool.getState().tool),
+          getFingerDraws: () => useTool.getState().fingerDraws || ["select", "mindmap", "frame", "laser", "laserpen", "tape", "ruler"].includes(useTool.getState().tool),
         },
       );
     })();

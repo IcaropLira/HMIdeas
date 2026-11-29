@@ -3,6 +3,7 @@ import { useTheme } from "../core/theme";
 import { useEffect, useRef, useState } from "react";
 import { applyColor, elementColor } from "../core/actions";
 import { brushDyn, getBrush } from "../core/brushes";
+import { DEFAULT_TIP } from "../core/engine";
 import { StabilizerState, makeStabilizer } from "../core/engine";
 import { panBy, screenToWorld, zoomAt } from "../core/camera";
 import { elementHit } from "../core/geometry";
@@ -125,6 +126,8 @@ export function CanvasView() {
     let eraseMode: EraserMode = "stroke";
     /** Traço ao vivo é uma borracha de pincel (0.20): apaga dentro da camada ativa. */
     let eraserInk = false;
+    /** Traço da ferramenta Desfocar/Esfumar (não pinta tinta; ver render/effectFilter.ts). */
+    let effectInk = false;
     let eraseBase: HirakuDoc | null = null;
     let eraseEls: HirakuElement[] | null = null;
     let shapeType: ShapeType = "rect";
@@ -233,6 +236,7 @@ export function CanvasView() {
     /** Estilo da tinta: a largura guardada no traço já inclui o multiplicador do brush; opacidade = brush × usuário. */
     const inkStyle = (): InkStyle => {
       if (eraserInk) return eraserStyle();
+      if (effectInk) return effectStyle();
       const b = getBrush(style.brush);
       return {
         color: style.color, width: style.width * b.size, sens: style.sens,
@@ -253,6 +257,16 @@ export function CanvasView() {
         ? { ...base, thinning: t.eraserPressure ? 0.4 : 0, minSize: 0.6, render: "dab" as const, tip: { ...base.tip!, hardness: 0, flow: 0.3, spacing: 0.06, image: undefined }, pressureOpacity: t.eraserPressure ? 0.5 : 0, texture: undefined, erase: true }
         : { ...base, thinning: t.eraserPressure ? Math.max(base.thinning, 0.5) : 0, erase: true };
       return { color: "#000000", width: t.eraserSize / z, sens: t.eraserPressure ? 0.6 : 0, taper: 0, brush: b.id, opacity: Math.max(0.05, t.eraserStrength), dyn };
+    };
+
+    /** Desfocar/Esfumar: carimbos do pincel escolhido (mesma lista da caneta), tamanho em px de tela, força = opacidade. */
+    const effectStyle = (): InkStyle => {
+      const t = useTool.getState();
+      const z = useView.getState().camera.zoom;
+      const b = getBrush(t.blurBrush);
+      const base = brushDyn(b, { ...activeEngineCfg(), render: "dab" });
+      const dyn = { ...base, render: "dab" as const, tip: base.tip ?? { ...DEFAULT_TIP }, texture: undefined, blend: "normal" as const, effect: t.blurMode };
+      return { color: "#FFFFFF", width: t.blurSize / z, sens: 0.6, taper: 0, brush: b.id, opacity: Math.max(0.05, t.blurStrength), dyn };
     };
 
     /** Conta-gotas: pega a cor do elemento mais acima sob o toque (ou a do papel, se não houver nenhum). */
@@ -300,7 +314,7 @@ export function CanvasView() {
         const pg = selectActivePage(useDoc.getState());
         let els = eraseEls ?? pg.elements;
         const blocked = new Set(pg.layers.filter((l) => !l.visible || l.locked).map((l) => l.id));
-        const strokes = els.filter((e): e is StrokeElement => e.type === "stroke" && !e.dyn?.erase && !blocked.has(layerIdOf(pg, e)));
+        const strokes = els.filter((e): e is StrokeElement => e.type === "stroke" && !e.dyn?.erase && !e.dyn?.effect && !blocked.has(layerIdOf(pg, e)));
         let changed = false;
         for (let i = 1; i <= steps; i++) {
           const x = from.x + ((to.x - from.x) * i) / steps, y = from.y + ((to.y - from.y) * i) / steps;
@@ -438,7 +452,7 @@ export function CanvasView() {
             const t = useTool.getState();
             // O círculo do pincel ficava parado onde a caneta encostou (parecia uma "bolinha" no começo do traço):
             // some enquanto desenha e volta no próximo movimento sem encostar.
-            if (t.tool !== "eraser" && !s.eraserTip) renderer.hideEraserCursor();
+            if (t.tool !== "eraser" && t.tool !== "blur" && !s.eraserTip) renderer.hideEraserCursor();
             style = {
               color: t.color, width: t.width, sens: t.pressureSens, smoothing: t.smoothing, taper: t.taper,
               brush: t.brush, opacity: t.opacity,
@@ -593,6 +607,7 @@ export function CanvasView() {
               mode = "ink";
               eraserInk = s.eraserTip || t.tool === "eraser";
               if (eraserInk) eraseMode = t.eraserMode;
+              effectInk = !eraserInk && t.tool === "blur";
               startFilters(s);
               raw = { x: s.x, y: s.y, p: s.pressure, t: s.time };
               const pg0 = selectActivePage(useDoc.getState());
@@ -601,7 +616,7 @@ export function CanvasView() {
               if (t.rulersSnap && pg0.rulers?.length) {
                 const z = useView.getState().camera.zoom;
                 const g = beginGuide(pg0.rulers, p0, 24 / z, 10 / z);
-                if (g.constrained || g.copies.length) guide = eraserInk ? { ...g, copies: [] } : g;
+                if (g.constrained || g.copies.length) guide = eraserInk || effectInk ? { ...g, copies: [] } : g;
               }
               points = [guided(p0)];
               const lid = activeLayerId(pg0);
@@ -609,7 +624,7 @@ export function CanvasView() {
               if (guide?.copies.length) renderer.setLiveCopies(guide.copies);
               renderer.updateLive(points);
               holdAt = null;
-              if (!eraserInk && !guide?.constrained) armHold(s.x, s.y);
+              if (!eraserInk && !effectInk && !guide?.constrained) armHold(s.x, s.y);
             }
           },
 
@@ -753,8 +768,9 @@ export function CanvasView() {
                 }
               }
             }
-            if (added && !eraserInk && !guide?.constrained) { const last = samples[samples.length - 1]; armHold(last.x, last.y); }
+            if (added && !eraserInk && !effectInk && !guide?.constrained) { const last = samples[samples.length - 1]; armHold(last.x, last.y); }
             if (eraserInk) { const last = samples[samples.length - 1]; renderer.drawEraserCursor(last.x, last.y, useTool.getState().eraserSize / 2); }
+            if (effectInk) { const last = samples[samples.length - 1]; renderer.drawEraserCursor(last.x, last.y, useTool.getState().blurSize / 2); }
             if (added || predicted?.length) {
               // Previsão da caneta: só o traço ao vivo a enxerga (nunca entra em `points`).
               const ahead = predicted?.length ? predicted.map((q) => guided(worldPoint(q.x, q.y, smP))) : undefined;
@@ -895,7 +911,7 @@ export function CanvasView() {
             clearTimeout(holdTimer); holdTimer = undefined; holdShape = null; holdAt = null;
             if (held) renderer.previewElement(null);
             // rabisco em vai-e-vem por cima de algo = apagar
-            if (!held && !ruled && !eraserInk && useTool.getState().scribbleErase && isScribble(points)) {
+            if (!held && !ruled && !eraserInk && !effectInk && useTool.getState().scribbleErase && isScribble(points)) {
               const cam = useView.getState().camera;
               const targets = scribbleTargets(points, interactiveElements(selectActivePage(useDoc.getState())), Math.max(style.width, 6 / cam.zoom));
               if (targets.length) {
@@ -906,7 +922,7 @@ export function CanvasView() {
                 return;
               }
             }
-            const shaped = held ?? (!eraserInk && !ruled && !copies.length && points.length > 3 && useTool.getState().recognize ? recognizedElements(points, style) : null);
+            const shaped = held ?? (!eraserInk && !effectInk && !ruled && !copies.length && points.length > 3 && useTool.getState().recognize ? recognizedElements(points, style) : null);
             if (shaped) {
               useDoc.getState().addElements(shaped);
             } else if (points.length) {
@@ -931,6 +947,7 @@ export function CanvasView() {
             renderer.endLive();
             points = [];
             eraserInk = false;
+            effectInk = false;
           },
 
           drawCancel() {
@@ -964,6 +981,7 @@ export function CanvasView() {
               renderer.endLive();
               points = [];
               eraserInk = false;
+            effectInk = false;
             }
           },
 
@@ -997,6 +1015,7 @@ export function CanvasView() {
             const t = useTool.getState();
             if (t.tool === "eraser" || s.eraserTip) renderer.drawEraserCursor(s.x, s.y, t.eraserSize / 2);
             else if (t.tool === "liquify" && s.pointerType !== "touch") renderer.drawEraserCursor(s.x, s.y, t.liquifySize / 2);
+            else if (t.tool === "blur" && s.pointerType !== "touch") renderer.drawEraserCursor(s.x, s.y, t.blurSize / 2);
             else if (t.tool === "pen" && !t.picking && useTheme.getState().brushCursor && s.pointerType !== "touch") {
               const b = getBrush(t.brush);
               renderer.drawBrushCursor(s.x, s.y, (t.width * b.size * useView.getState().camera.zoom) / 2, t.color);

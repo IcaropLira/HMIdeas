@@ -394,6 +394,7 @@ export class Renderer {
       // travar transparência (0.24): só pinta onde a camada já tem conteúdo embaixo (source-atop dentro da camada isolada)
       const lockBlend = el.alphaLock ? CLIP_BLEND : "normal";
       if (el.alphaLock) { eraseIn.add(box); anyLock = true; }
+      if (el.type === "stroke" && el.dyn?.effect) anyLock = true; // desfocar/esfumar lê o que está embaixo (back buffer)
       if (n.g.blendMode !== lockBlend && (el.alphaLock || n.g.blendMode === CLIP_BLEND)) n.g.blendMode = lockBlend;
       const parent = el.type === "frame" ? box.frames : box.committed;
       if (n.g.parent !== parent) parent.addChild(n.g);
@@ -972,7 +973,7 @@ export class Renderer {
   beginLive(style: InkStyle, layerId?: string, alphaLock = false) {
     const erase = !!style.dyn?.erase || alphaLock;
     this.liveInk.blendMode = alphaLock && !style.dyn?.erase ? CLIP_BLEND : "normal";
-    if (alphaLock) this.needBackBuffer();
+    if (alphaLock || style.dyn?.effect) this.needBackBuffer();
     if (erase) {
       // apagar ao vivo: o traço entra NA camada (isolada) para furar só o que está nela; sem página congelada
       const box = this.layerBox.get(layerId ?? "") ?? this.layerBox.values().next().value ?? null;

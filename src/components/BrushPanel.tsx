@@ -4,7 +4,7 @@ import {
   customBrushes, deleteCustomBrush, duplicateBrush, importBrushes, parseBrushPack, saveCustomBrushes,
   serializeBrushPack, serializeBrushPreset,
 } from "../core/brushPresets";
-import { activeEngineCfg, useTool } from "../core/store";
+import { activeBrushId, activeEngineCfg, pickBrush, useTool } from "../core/store";
 import { useUI } from "../core/ui";
 import { BrushPreview } from "./BrushPreview";
 import { EnginePicker } from "./EnginePicker";
@@ -49,7 +49,7 @@ export function BrushPanel() {
   const [, refresh] = useState(0);
   const bump = () => refresh((v) => v + 1);
   const brushes = listBrushes();
-  const current = getBrush(t.brush);
+  const current = getBrush(activeBrushId(t)); // a borracha usa a mesma biblioteca (ver `pickBrush`)
   const custom = customBrushes();
   const editable = !isNativeBrush(current.id);
 
@@ -64,8 +64,7 @@ export function BrushPanel() {
   const fork = () => {
     const copy = duplicateBrush(current);
     saveCustomBrushes();
-    t.setBrush(copy.id);
-    t.setTool("pen");
+    pickBrush(copy.id);
     bump();
     useUI.getState().showToast(`Criado “${copy.label}”. Ajuste os controles abaixo.`);
   };
@@ -74,7 +73,8 @@ export function BrushPanel() {
     if (!editable) return;
     deleteCustomBrush(current.id);
     saveCustomBrushes();
-    t.setBrush("pen");
+    if (t.tool === "eraser") t.set({ eraserBrush: "paint" });
+    else t.setBrush("pen");
     bump();
   };
 
@@ -122,10 +122,7 @@ export function BrushPanel() {
             aria-checked={current.id === b.id}
             className={current.id === b.id ? "brush on" : "brush"}
             title={b.hint}
-            onClick={() => {
-              t.setBrush(b.id);
-              t.setTool("pen");
-            }}
+            onClick={() => pickBrush(b.id)}
           >
             <BrushPreview brush={b} color={t.color} width={t.width} sens={t.pressureSens} taper={t.taper} opacity={t.opacity} cfg={cfg} />
             <span>{b.label}</span>

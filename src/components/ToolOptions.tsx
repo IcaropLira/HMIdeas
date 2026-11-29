@@ -6,7 +6,7 @@ import { FavPens } from "./FavPens";
 import { CATEGORIES, ElCategory } from "../core/handwriting";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { ARROW_HEADS, ArrowHead, HirakuElement, LineStyle, isLinear } from "../core/model";
-import { selectActivePage, useDoc, useSel, useTool } from "../core/store";
+import { pickBrush, selectActivePage, useDoc, useSel, useTool } from "../core/store";
 import { getBrush, listBrushes } from "../core/brushes";
 import { applyColor } from "../core/actions";
 import { useGraphTool } from "../core/graphEdit";
@@ -197,19 +197,16 @@ export function ToolOptions({ mode }: { mode: Mode }) {
   if (tool === "eraser") {
     return (
       <>
+        <Field label="Pincel" mode={mode}>
+          <select className="ob-select" aria-label="Pincel da borracha" value={t.eraserMode === "brush" ? t.eraserBrush : ""} onChange={(e) => e.target.value && pickBrush(e.target.value)}>
+            {t.eraserMode !== "brush" && <option value="">—</option>}
+            {listBrushes().map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
+          </select>
+        </Field>
         <Field label="Modo" mode={mode}><Seg label="Modo da borracha" value={t.eraserMode} onChange={(v) => t.set({ eraserMode: v })} options={ERASER_MODES.map(([v, l, h]) => [v, <svg key={v} width="26" height="20" viewBox="0 0 26 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-label={l}>{ERASER_ICON[v]}</svg>, `${l}: ${h}`])} /></Field>
         <Field label="Tamanho" mode={mode}><Range label="Tamanho" value={t.eraserSize} min={4} max={300} step={2} onChange={(v) => t.set({ eraserSize: v })} fmt={(v) => `${v}px`} /></Field>
         {(t.eraserMode === "brush" || t.eraserMode === "soft") && (
-          <>
-            <Field label="Força" mode={mode}><Range label="Força da borracha" value={t.eraserStrength} min={0.05} max={1} step={0.05} onChange={(v) => t.set({ eraserStrength: v })} fmt={(v) => `${Math.round(v * 100)}%`} /></Field>
-            {t.eraserMode === "brush" && (
-              <Field label="Ponta" mode={mode}>
-                <select className="opt-select" aria-label="Ponta da borracha" value={t.eraserBrush} onChange={(e) => t.set({ eraserBrush: e.target.value })}>
-                  {listBrushes().map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
-                </select>
-              </Field>
-            )}
-          </>
+          <Field label="Força" mode={mode}><Range label="Força da borracha" value={t.eraserStrength} min={0.05} max={1} step={0.05} onChange={(v) => t.set({ eraserStrength: v })} fmt={(v) => `${Math.round(v * 100)}%`} /></Field>
         )}
         <button className={t.eraserPressure ? "chip on" : "chip"} aria-pressed={t.eraserPressure} onClick={() => t.set({ eraserPressure: !t.eraserPressure })}>Pressão muda o tamanho</button>
         <Field label="Apaga" mode={mode}><CatFilter label="O que a borracha apaga" value={t.eraserFilter} onChange={(v) => t.set({ eraserFilter: v })} /></Field>
@@ -290,6 +287,21 @@ export function ToolOptions({ mode }: { mode: Mode }) {
         )}
         <button className={t.fillUnder ? "chip on" : "chip"} aria-pressed={t.fillUnder} onClick={() => t.set({ fillUnder: !t.fillUnder })} title="A tinta entra por baixo dos traços da camada ativa">Por baixo</button>
         <Hint>{tool === "fill" ? "Toque dentro de uma área fechada. A tinta entra na camada ativa como imagem e passa um pouco por baixo das linhas. Use a cor e a opacidade atuais." : "Arraste do começo ao fim do degradê (Shift trava 15°). Ele cobre a folha inteira: numa camada recortada ou com transparência travada fica só dentro do desenho."}</Hint>
+      </>
+    );
+  }
+  if (tool === "blur") {
+    return (
+      <>
+        <Field label="Pincel" mode={mode}>
+          <select className="ob-select" aria-label="Pincel do desfocar e esfumar" value={t.blurBrush} onChange={(e) => pickBrush(e.target.value)}>
+            {listBrushes().map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
+          </select>
+        </Field>
+        <Field label="Modo" mode={mode}><Seg label="Modo" value={t.blurMode} onChange={(v) => t.set({ blurMode: v })} options={[["blur", "Desfocar"], ["smudge", "Esfumar"]]} /></Field>
+        <Field label="Tamanho" mode={mode}><Range label="Tamanho" value={t.blurSize} min={4} max={300} step={2} onChange={(v) => t.set({ blurSize: v })} fmt={(v) => `${v}px`} /></Field>
+        <Field label="Força" mode={mode}><Range label="Força" value={t.blurStrength} min={0.05} max={1} step={0.05} onChange={(v) => t.set({ blurStrength: v })} fmt={(v) => `${Math.round(v * 100)}%`} /></Field>
+        <Hint>Passe por cima do desenho: Desfocar suaviza, Esfumar arrasta a cor na direção do traço. Usa a mesma lista de pincéis da caneta e da borracha.</Hint>
       </>
     );
   }
@@ -424,7 +436,7 @@ export function OptionsBar() {
   const hasSel = useSel((s) => s.ids.length > 0);
   const tool = useTool((s) => s.tool);
   const editing = useEdit((s) => !!s.session);
-  const name = hasSel && !editing ? "Seleção" : ({ select: "Selecionar", lasso: "Laço", pen: "Caneta", eraser: "Borracha", hand: "Mão", text: "Texto", rect: "Retângulo", ellipse: "Elipse", diamond: "Losango", arrow: "Seta", line: "Linha", mindmap: "Mapa mental", frame: "Quadro", laser: "Laser", laserpen: "Caneta laser", tape: "Fita", ruler: "Réguas", liquify: "Liquify", fill: "Balde", gradient: "Degradê", vertex: "Vértice", edge: "Aresta" } as Record<string, string>)[tool] ?? tool;
+  const name = hasSel && !editing ? "Seleção" : ({ select: "Selecionar", lasso: "Laço", pen: "Caneta", eraser: "Borracha", hand: "Mão", text: "Texto", rect: "Retângulo", ellipse: "Elipse", diamond: "Losango", arrow: "Seta", line: "Linha", mindmap: "Mapa mental", frame: "Quadro", laser: "Laser", laserpen: "Caneta laser", tape: "Fita", ruler: "Réguas", liquify: "Liquify", blur: "Desfocar e esfumar", fill: "Balde", gradient: "Degradê", vertex: "Vértice", edge: "Aresta" } as Record<string, string>)[tool] ?? tool;
   return (
     <div className="optionsbar" role="toolbar" aria-label={`Opções: ${name}`} data-text-ui={editing ? "" : undefined}>
       <button className="ob-name" onClick={() => showPanel("props")} title="Abrir o painel Propriedades">{name}</button>

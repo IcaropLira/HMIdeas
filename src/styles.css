@@ -1,18 +1,18 @@
 /* Hiraku: tokens de tema. Claro por padrão; escuro por [data-theme="dark"] (core/theme.ts). */
 :root {
-  --paper: #eef0f5;
-  --ink: #1b1a2e;
-  --ink-soft: #62627a;
-  --accent: #6a3fd1;            /* violeta da marca */
-  --accent-2: #e0197d;          /* rosa da marca */
-  --accent-soft: rgba(106, 63, 209, 0.12);
+  --paper: #eceef1;
+  --ink: #1d1f24;
+  --ink-soft: #5f6470;
+  --accent: #2f5bd3;            /* destaque padrão (o tema troca em core/theme.ts) */
+  --accent-2: #e0197d;          /* rosa da marca: só guias e detalhes */
+  --accent-soft: rgba(47, 91, 211, 0.12);
   --indigo: var(--accent);
-  --chrome: rgba(255, 255, 255, 0.96);
+  --chrome: rgba(251, 251, 252, 0.96);
   --surface: #ffffff;
-  --surface-2: #f3f1fa;
+  --surface-2: #f2f3f5;
   --panel: var(--surface);
-  --line: rgba(27, 26, 46, 0.13);
-  --shadow: 0 8px 28px rgba(30, 20, 70, 0.14);
+  --line: rgba(29, 31, 36, 0.13);
+  --shadow: 0 4px 18px rgba(29, 31, 36, 0.07), 0 1px 2px rgba(29, 31, 36, 0.05);
   --danger: #c4264f;
   --radius: 16px;
   --btn: 44px;
@@ -549,7 +549,7 @@ body.dragging-ui, body.dragging-ui * { cursor: grabbing !important; user-select:
 .notebook-list{overflow:auto;padding:12px 20px;display:grid;gap:9px}.notebook-card{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid var(--line);border-radius:12px}
 .notebook-card.active{border-color:var(--indigo,#5965bd);background:color-mix(in srgb,var(--indigo,#5965bd) 7%,transparent)}
 .notebook-open{display:flex;align-items:center;gap:13px;flex:1;min-width:0;text-align:left}.notebook-open>span:last-child{min-width:0;overflow-wrap:anywhere}.notebook-open input{max-width:100%;padding:5px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:6px}
-.notebook-cover{display:grid;place-items:center;flex:none;width:48px;height:58px;border-radius:6px 10px 10px 6px;background:linear-gradient(135deg,var(--accent-2),#3b2477);color:white;font-size:25px;box-shadow:inset 4px 0 #ffffff30}
+.notebook-cover{display:grid;place-items:center;flex:none;width:48px;height:58px;border-radius:6px 10px 10px 6px;background:var(--accent-strong,var(--accent));color:white;font-size:25px;box-shadow:inset 4px 0 #ffffff30}
 .notebook-actions{display:flex;flex-wrap:wrap;gap:3px}.notebook-dialog footer{justify-content:flex-start;border-top:1px solid var(--line);border-bottom:0;color:var(--ink-soft);font-size:12px}.notebook-empty{padding:30px;text-align:center;color:var(--ink-soft)}
 .notebook-confirm-backdrop{z-index:40}.notebook-confirm{width:min(380px,100%);padding:22px;border-radius:14px;background:var(--panel,#fff);color:var(--ink);box-shadow:0 20px 60px #0004}.notebook-confirm p{color:var(--ink-soft)}.notebook-confirm>div{display:flex;justify-content:flex-end;gap:8px}
 @media(max-width:560px){.notebook-tools{flex-direction:column}.notebook-card{align-items:flex-start;flex-direction:column}.notebook-actions{align-self:flex-end}}
@@ -742,7 +742,7 @@ a.chip { display: inline-flex; align-items: center; text-decoration: none; }
 .gallery-grid { flex: 1; overflow-y: auto; padding: 16px; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; align-content: start; }
 .gallery-foot { padding: 10px 16px; border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-soft); }
 .gcard { display: flex; flex-direction: column; gap: 3px; padding: 8px 8px 10px; border: 1px solid var(--line); border-radius: calc(14px * var(--rs, 1)); background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; transition: transform .12s ease, box-shadow .12s ease; }
-.gcard:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); box-shadow: 0 6px 18px rgba(30, 20, 70, .12); transform: translateY(-1px); }
+.gcard:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); box-shadow: 0 6px 18px rgba(0, 0, 0, .07); transform: translateY(-1px); }
 .gcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .gcard-art { display: block; margin-bottom: 6px; border-radius: calc(10px * var(--rs, 1)); overflow: hidden; box-shadow: 0 0 0 1px var(--line); background: #F7F8FB; line-height: 0; }
 .gcard-art svg { width: 100%; height: auto; }
@@ -805,7 +805,7 @@ a.chip { display: inline-flex; align-items: center; text-decoration: none; }
 .home-brand img { border-radius: calc(10px * var(--rs, 1)); }
 .home-brand strong { display: block; font-size: 20px; }
 .home-brand small { color: var(--ink-soft); font-size: 12px; }
-.home-search { flex: 1; min-width: 180px; max-width: 520px; height: 44px; padding: 0 16px; margin-left: auto; border: 1px solid var(--line); border-radius: calc(14px * var(--rs, 1)); background: var(--surface); color: var(--ink); font: inherit; box-shadow: 0 2px 10px rgba(30, 20, 70, .05); -webkit-user-select: text; user-select: text; }
+.home-search { flex: 1; min-width: 180px; max-width: 520px; height: 44px; padding: 0 16px; margin-left: auto; border: 1px solid var(--line); border-radius: calc(14px * var(--rs, 1)); background: var(--surface); color: var(--ink); font: inherit; box-shadow: 0 2px 10px rgba(0, 0, 0, .03); -webkit-user-select: text; user-select: text; }
 .home-actions { display: flex; align-items: center; gap: 6px; }
 .home-body { flex: 1; overflow-y: auto; padding: 4px 28px 40px; display: flex; flex-direction: column; gap: 26px; }
 .home h2 { margin: 0 0 12px; font-size: 15px; font-weight: 700; display: flex; align-items: baseline; gap: 8px; }
@@ -816,16 +816,16 @@ a.chip { display: inline-flex; align-items: center; text-decoration: none; }
 .seg.small button { padding: 0 12px; min-height: 30px; }
 .nb-new { display: flex; gap: 12px; overflow-x: auto; padding: 2px 2px 8px; scrollbar-width: thin; }
 .nb-newcard { flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
-.nb-newcard svg, .nb-tpl-art { width: 96px; height: 124px; border-radius: 6px 12px 12px 6px; box-shadow: 0 0 0 1px var(--line), 0 6px 16px rgba(30, 20, 70, .1); transition: transform .15s ease, box-shadow .15s ease; }
-.nb-newcard:hover svg, .nb-newcard:hover .nb-tpl-art { transform: translateY(-3px); box-shadow: 0 0 0 2px var(--accent), 0 10px 22px rgba(30, 20, 70, .16); }
+.nb-newcard svg, .nb-tpl-art { width: 96px; height: 124px; border-radius: 6px 12px 12px 6px; box-shadow: 0 0 0 1px var(--line), 0 6px 16px rgba(0, 0, 0, .06); transition: transform .15s ease, box-shadow .15s ease; }
+.nb-newcard:hover svg, .nb-newcard:hover .nb-tpl-art { transform: translateY(-3px); box-shadow: 0 0 0 2px var(--accent), 0 10px 22px rgba(0, 0, 0, .08); }
 .nb-tpl-art { display: grid; place-items: center; background: var(--surface); color: var(--accent); }
 .nb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 22px 18px; }
 .nb-card { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .nb-open { padding: 0; border: 0; background: none; cursor: pointer; border-radius: 6px 14px 14px 6px; }
 .nb-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.nb-cover { position: relative; aspect-ratio: 3 / 4; border-radius: 6px 14px 14px 6px; overflow: hidden; background: var(--spine); box-shadow: 0 1px 0 rgba(0, 0, 0, .04), 0 8px 22px rgba(30, 20, 70, .13); transition: transform .15s ease, box-shadow .15s ease; }
-.nb-open:hover .nb-cover { transform: translateY(-4px) rotate(-.4deg); box-shadow: 0 16px 34px rgba(30, 20, 70, .2); }
-.nb-card.active .nb-cover { box-shadow: 0 0 0 3px var(--accent), 0 10px 26px rgba(30, 20, 70, .18); }
+.nb-cover { position: relative; aspect-ratio: 3 / 4; border-radius: 6px 14px 14px 6px; overflow: hidden; background: var(--spine); box-shadow: 0 1px 0 rgba(0, 0, 0, .04), 0 8px 22px rgba(0, 0, 0, .07); transition: transform .15s ease, box-shadow .15s ease; }
+.nb-open:hover .nb-cover { transform: translateY(-4px) rotate(-.4deg); box-shadow: 0 16px 34px rgba(0, 0, 0, .1); }
+.nb-card.active .nb-cover { box-shadow: 0 0 0 3px var(--accent), 0 10px 26px rgba(0, 0, 0, .08); }
 .nb-paper { position: absolute; inset: 7px 7px 7px 18px; border-radius: 3px 9px 9px 3px; overflow: hidden; background: #fff; }
 .nb-paper > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .nb-paper .paper-swatch { object-fit: cover; }
@@ -2255,3 +2255,80 @@ html[data-ws="goodnotes"] .bars-top > .tbar:nth-child(2) .pb-add { color: #8a8a9
 /* o logo já está no menu e na tela inicial: na barra de páginas era só repetição */
 .sidebar .brand { display: none; }
 body[data-pills="on"] .sidebar .side-tabs { margin-top: 8px; }
+
+/* ---- dicas (Tooltips.tsx): balão escuro neutro, atalho em <kbd> ---- */
+.hm-tip {
+  position: fixed; z-index: 200; pointer-events: none; max-width: 280px; width: max-content;
+  display: inline-flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: calc(6px * var(--rs, 1));
+  background: #1f2023; color: #f1f2f4; font-size: 12px; line-height: 1.35; box-shadow: 0 4px 14px rgba(0, 0, 0, .18);
+  animation: hm-tip-in .08s ease-out;
+}
+:root[data-theme] .hm-tip { border: 1px solid rgba(255, 255, 255, .08); }
+.hm-tip.below { transform: translateX(-50%); }
+.hm-tip.above { transform: translate(-50%, -100%); }
+.hm-tip.right { transform: translateY(-50%); }
+.hm-tip.left { transform: translate(-100%, -50%); }
+.hm-tip kbd { flex: none; padding: 1px 5px; border-radius: 4px; background: rgba(255, 255, 255, .12); color: #d5d7dc; font: 11px/1.4 ui-monospace, "JetBrains Mono", monospace; }
+@keyframes hm-tip-in { from { opacity: 0; } to { opacity: 1; } }
+html.no-anim .hm-tip { animation: none; }
+
+/* ---- barra de opções: ícones no lugar de rótulos conhecidos ---- */
+.ob-ico { display: inline-grid; place-items: center; width: 20px; color: var(--ink-soft); flex: none; }
+
+/* ---- seletor de pincel (prévia do traço + nome) ---- */
+.brush-btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px 0 4px; max-width: 220px; flex: none;
+  border: 1px solid var(--line); border-radius: calc(8px * var(--rs, 1)); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer;
+}
+.brush-btn:hover, .brush-btn.open { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.brush-btn-prev { display: block; width: 64px; height: 22px; flex: none; }
+.brush-btn-prev svg { display: block; width: 100%; height: 100%; }
+.brush-btn-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.brush-btn.wide { width: 100%; max-width: none; height: 44px; }
+.brush-btn.wide .brush-btn-prev { width: 96px; height: 30px; }
+.brush-btn.wide .brush-btn-name { flex: 1; text-align: left; font-weight: 500; }
+.brush-pop { padding: 0; gap: 0; max-height: min(70vh, 560px); }
+.brush-pop-list { overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 1px; }
+.brush-pop-group { padding: 8px 8px 4px; font-size: 12px; font-weight: 600; color: var(--ink-soft); }
+.brush-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 2px 8px; border: 0;
+  border-radius: calc(6px * var(--rs, 1)); background: none; color: var(--ink); font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+}
+.brush-row:hover { background: var(--accent-soft); }
+.brush-row.on { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+.brush-row-prev { display: block; width: 84px; height: 26px; flex: none; }
+.brush-row-prev svg { display: block; width: 100%; height: 100%; }
+.brush-pop-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-top: 1px solid var(--line); background: var(--surface-2); }
+.brush-engine { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-soft); }
+.brush-engine select { height: 28px; padding: 0 6px; border: 1px solid var(--line); border-radius: calc(6px * var(--rs, 1)); background: var(--surface); color: var(--ink); font: inherit; font-size: 12.5px; }
+@media (pointer: coarse) { .brush-row { min-height: 44px; } .brush-btn { height: 40px; } }
+
+/* ---- Propriedades: motor do traço recolhido no fim (o foco é o pincel) ---- */
+.pp-adv { border-top: 1px solid var(--line); padding-top: 8px; }
+.pp-adv > summary { cursor: pointer; font-size: 12px; font-weight: 600; color: var(--ink-soft); padding: 4px 0; list-style: none; display: flex; align-items: center; gap: 6px; }
+.pp-adv > summary::-webkit-details-marker { display: none; }
+.pp-adv > summary::before { content: ""; width: 6px; height: 6px; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: rotate(-45deg); transition: transform .12s; }
+.pp-adv[open] > summary::before { transform: rotate(45deg); }
+.pp-adv[open] > summary { margin-bottom: 8px; }
+
+/* ---- abas dos painéis: só a aba aberta mostra o nome; as outras são ícones (nome na dica) ---- */
+.dock-tab:not(.on) span { display: none; }
+.dock-tab:not(.on) { padding: 0 7px; }
+
+/* ---- seletor de área de trabalho (menu) ---- */
+.mb-btn.ws { gap: 6px; margin: 0 2px; border: 1px solid var(--line); height: 26px; padding: 0 8px; }
+.mb-btn.ws span { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.ws-menu { left: auto; right: 0; min-width: 240px; }
+.wsm-item { grid-template-columns: 22px 1fr 18px; }
+.wsm-ico { display: grid; place-items: center; color: var(--ink-soft); }
+.wsm-item.on .wsm-ico, .wsm-item.on .mb-label { color: var(--accent); }
+
+/* ---- menus: largura pelo conteúdo, rótulos numa linha só ---- */
+.mb-menu { width: max-content; min-width: 240px; max-width: min(440px, calc(100vw - 16px)); }
+.mb-item .mb-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mb-item kbd { padding-left: 16px; }
+
+/* ---- Home: "De um modelo" com ícone pequeno e neutro (antes o ícone esticava e ocupava o cartão todo em azul) ---- */
+.nb-tpl-art { color: var(--ink-soft); }
+.nb-newcard .nb-tpl-art svg, .nb-newcard:hover .nb-tpl-art svg { width: 30px; height: 30px; box-shadow: none; border-radius: 0; transform: none; background: none; }
+.nb-newcard.tpl:hover .nb-tpl-art { color: var(--accent); }

@@ -22,7 +22,7 @@ export function mixHex(a: string, b: string, k: number): string {
 }
 export const luminance = (h: string) => { const [r, g, b] = rgb(h); return (0.299 * r + 0.587 * g + 0.114 * b) / 255; };
 /** Texto legível sobre um fundo. */
-export const inkOn = (bg: string) => (luminance(bg) > 0.55 ? "#1b1a2e" : "#f4f2fb");
+export const inkOn = (bg: string) => (luminance(bg) > 0.55 ? "#1d1f24" : "#f3f4f6");
 const rgba = (h: string, a: number) => { const [r, g, b] = rgb(h); return `rgba(${r}, ${g}, ${b}, ${+a.toFixed(3)})`; };
 
 
@@ -43,10 +43,18 @@ export interface ThemeDef { id: string; label: string; dark: boolean; t: ThemeTo
 const T = (paper: string, ink: string, soft: string, chrome: string, surface: string, surface2: string, danger = ""): ThemeTokens =>
   ({ paper, ink, soft, chrome, surface, surface2, danger });
 
-/** Temas prontos (18 + automático). */
+/** Temas prontos (+ automático). 0.29: Claro e Escuro viraram cinzas neutros (antes puxavam para o lilás) e entraram
+ *  temas sóbrios de estúdio; os coloridos continuam, depois dos neutros. */
 export const PRESETS: ThemeDef[] = [
-  { id: "light", label: "Claro", dark: false, t: T("#eef0f5", "#1b1a2e", "#62627a", "#ffffff", "#ffffff", "#f3f1fa", "#c4264f") },
-  { id: "dark", label: "Escuro", dark: true, t: T("#0f0d1f", "#eeebfa", "#a29fbd", "#1a1632", "#221d42", "#2a2450", "#ff7a98") },
+  { id: "light", label: "Claro", dark: false, t: T("#eceef1", "#1d1f24", "#5f6470", "#fbfbfc", "#ffffff", "#f2f3f5", "#c4264f") },
+  { id: "dark", label: "Escuro", dark: true, t: T("#16171a", "#e7e8eb", "#9a9ea8", "#1e1f23", "#24262a", "#2c2e33", "#ff7a7a") },
+  { id: "paper", label: "Papel", dark: false, t: T("#efece6", "#23211d", "#6b665d", "#faf8f4", "#ffffff", "#f3f0ea", "#b3412f") },
+  { id: "stone", label: "Pedra", dark: false, t: T("#e4e3df", "#262522", "#66635d", "#f4f3f0", "#fbfaf8", "#ecebe7", "#b3412f") },
+  { id: "studio-light", label: "Estúdio claro", dark: false, t: T("#d6d6d6", "#1e1e1e", "#616161", "#ededed", "#f6f6f6", "#e4e4e4", "#c43a3a"), regions: { menu: "#e6e6e6", status: "#e6e6e6", pages: "#e9e9e9" } },
+  { id: "slate", label: "Ardósia", dark: true, t: T("#1d2024", "#e6e8eb", "#979da6", "#25282d", "#2a2e33", "#32363c", "#ff7a7a") },
+  { id: "charcoal", label: "Carvão", dark: true, t: T("#121212", "#e6e6e6", "#979797", "#1b1b1b", "#212121", "#2a2a2a", "#ff7a7a") },
+  { id: "ink", label: "Nanquim", dark: true, t: T("#11161d", "#e1e6ee", "#8c98a8", "#17202a", "#1c2530", "#242e3a", "#ff7f7f") },
+  { id: "olive", label: "Oliva", dark: true, t: T("#1a1c16", "#e8e9de", "#a1a392", "#22251d", "#282b22", "#31352a", "#ff8a73") },
   { id: "sepia", label: "Sépia", dark: false, t: T("#f3ebdd", "#3b2f22", "#7a6a55", "#fbf5ea", "#fffaf1", "#f1e6d2", "#b3412f") },
   { id: "graphite", label: "Grafite", dark: false, t: T("#e9eaed", "#1d1f23", "#5d636e", "#fafafb", "#ffffff", "#f1f2f4", "#c4264f") },
   { id: "midnight", label: "Meia-noite", dark: true, t: T("#0b1020", "#e6ecff", "#93a0c4", "#121a30", "#141c33", "#1b2542", "#ff7a98") },
@@ -68,7 +76,7 @@ export const PRESETS: ThemeDef[] = [
 
 /** Temas para as miniaturas (compatível com a lista antiga). */
 export const THEMES: { id: ThemeMode; label: string; dark: boolean; paper: string; chrome: string; ink: string; line: string }[] = [
-  { id: "auto", label: "Automático", dark: false, paper: "#eef0f5", chrome: "#ffffff", ink: "#1b1a2e", line: "#d9d8e3" },
+  { id: "auto", label: "Automático", dark: false, paper: "#eceef1", chrome: "#fbfbfc", ink: "#1d1f24", line: "#d9dadd" },
   ...PRESETS.map((p) => ({ id: p.id, label: p.label, dark: p.dark, paper: p.t.paper, chrome: p.t.chrome, ink: p.t.ink, line: mixHex(p.t.chrome, p.t.ink, 0.16) })),
 ];
 
@@ -104,7 +112,7 @@ export interface Appearance {
   custom: ThemeDef[];  // temas do usuário (id "custom:…")
 }
 export const DEFAULT_APPEARANCE: Appearance = {
-  mode: "auto", density: "normal", accent: "violet", grips: "subtle",
+  mode: "auto", density: "normal", accent: "blue", grips: "subtle",
   radius: 1, opacity: 0.96, contrast: false, anim: true, texture: "none", textureStrength: 0.5, desk: null, brushCursor: true,
   selColor: "#2F4B8F", guideColor: "#E0197D", custom: [],
 };
@@ -169,7 +177,7 @@ export function themeVars(def: ThemeDef, a: Pick<Appearance, "opacity" | "contra
     "--chrome": def.contrast ? t.chrome : rgba(t.chrome, a.opacity),
     "--surface": t.surface, "--surface-2": t.surface2, "--panel": t.surface,
     "--line": def.contrast ? "rgba(0, 0, 0, 0.75)" : rgba(t.ink, hc ? 0.42 : def.dark ? 0.14 : 0.13),
-    "--shadow": def.contrast ? "0 0 0 1.5px #000" : def.dark ? "0 10px 32px rgba(0, 0, 0, 0.5)" : `0 8px 28px ${rgba(mixHex(t.ink, "#1e1446", 0.5), 0.14)}`,
+    "--shadow": def.contrast ? "0 0 0 1.5px #000" : def.dark ? "0 8px 24px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.04)" : `0 4px 18px ${rgba(t.ink, 0.07)}, 0 1px 2px ${rgba(t.ink, 0.05)}`,
     "--danger": t.danger || (def.dark ? "#ff7a98" : "#c4264f"),
     "--rs": String(a.radius),
   };

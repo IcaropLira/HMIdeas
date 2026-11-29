@@ -34,6 +34,7 @@ import { initToolKit } from "./core/toolKit";
 import { WindowChrome } from "./components/DockHost";
 import { ContextBar } from "./components/ContextBar";
 import { CommandPalette } from "./components/CommandPalette";
+import { Tooltips } from "./components/Tooltips";
 
 function FocusExit() {
   const focus = useTheme((s) => s.focus);
@@ -101,6 +102,7 @@ export default function App() {
       <Toast />
       <UpdateBanner />
       <WebGLNotice />
+      <Tooltips />
     </>
   );
 }

@@ -7,7 +7,7 @@ describe("tema", () => {
     const a = normalizeAppearance({ mode: "dark", density: "large", accent: "teal", grips: "normal" });
     expect([a.mode, a.density, a.accent, a.grips]).toEqual(["dark", "large", "teal", "normal"]);
     const b = normalizeAppearance({ mode: "roxo", density: 3, accent: "x", radius: 9, opacity: 0.1, texture: "lixo", desk: "azul" });
-    expect([b.mode, b.density, b.accent, b.radius, b.opacity, b.texture, b.desk]).toEqual(["auto", "normal", "violet", 1.6, 0.7, "none", null]);
+    expect([b.mode, b.density, b.accent, b.radius, b.opacity, b.texture, b.desk]).toEqual(["auto", "normal", "blue", 1.6, 0.7, "none", null]);
     expect(normalizeAppearance({ mode: "sepia" }).mode).toBe("sepia");
   });
   it("auto segue o sistema; escolha explícita vence", () => {
@@ -28,14 +28,14 @@ describe("tema", () => {
     const a = normalizeAppearance({ mode: def.id, custom: [def] });
     expect(a.mode).toBe(def.id);
     const v = themeVars(def, { opacity: 0.9, contrast: false, radius: 1.2 });
-    expect(v["--r-tools-ink"]).toBe("#f4f2fb");
+    expect(v["--r-tools-ink"]).toBe("#f3f4f6");
     expect(v["--rs"]).toBe("1.2");
     expect(v["--chrome"]).toContain("0.9");
     expect(cleanThemeDef({ t: null })).toBeNull();
   });
   it("cores auxiliares", () => {
     expect(mixHex("#000000", "#ffffff", 0.5)).toBe("#808080");
-    expect(inkOn("#ffffff")).toBe("#1b1a2e");
-    expect(inkOn("#101010")).toBe("#f4f2fb");
+    expect(inkOn("#ffffff")).toBe("#1d1f24");
+    expect(inkOn("#101010")).toBe("#f3f4f6");
   });
 });

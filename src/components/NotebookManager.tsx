@@ -109,7 +109,6 @@ function ago(t: number): string {
   return new Date(t).toLocaleDateString();
 }
 
-const greeting = () => { const h = new Date().getHours(); return h < 5 ? "Boa noite" : h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite"; };
 
 /** Capa: papel + conteúdo real da primeira página (ou cor/degradê/padrão com título), com a lombada colorida. */
 const CoverArt = memo(function CoverArt({ page, color, cover, title, text }: { page: Page; color: string; cover?: Cover; title: string; text?: TextDoc }) {
@@ -392,7 +391,7 @@ export function NotebookManager() {
         <header className="home-head">
           <div className="home-brand">
             <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={36} height={36} />
-            <div><strong>{greeting()}!</strong><small>Seus cadernos ficam salvos neste dispositivo.</small></div>
+            <div><strong>Cadernos</strong><small>Salvos neste dispositivo.</small></div>
           </div>
           <input className="home-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar cadernos…" aria-label="Buscar cadernos" />
           <div className="home-actions">

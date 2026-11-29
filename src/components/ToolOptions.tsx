@@ -5,9 +5,11 @@ import { EnginePicker } from "./EnginePicker";
 import { FavPens } from "./FavPens";
 import { CATEGORIES, ElCategory } from "../core/handwriting";
 import { ReactNode, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ARROW_HEADS, ArrowHead, HirakuElement, LineStyle, isLinear } from "../core/model";
-import { selectActivePage, useDoc, useSel, useTool } from "../core/store";
-import { getBrush, listBrushes } from "../core/brushes";
+import { activeEngineCfg, selectActivePage, useDoc, useSel, useTool } from "../core/store";
+import { Brush, getBrush, listBrushes } from "../core/brushes";
+import { BrushPreview } from "./BrushPreview";
 import { applyColor } from "../core/actions";
 import { useGraphTool } from "../core/graphEdit";
 import { selectedGroup, useGroupCtx, renameUnit } from "../core/groupActions";
@@ -27,9 +29,9 @@ type Mode = "bar" | "panel";
 const COLORS = ["#1B2233", "#2F4B8F", "#C8372D", "#2F7D5B", "#D98A1F", "#7B4FB5"];
 const FILLS: (string | null)[] = [null, "#C9D6F2", "#F6D5D2", "#CFE8DB", "#F7E3BD", "#DDE1EA", "#FFFFFF"];
 
-/** Menu compacto da barra de opções: junta interruptores pouco usados num botão só (a barra fica numa linha).
- *  O pop-up é `position: fixed` porque a barra rola na horizontal e cortaria um pop-up absoluto. */
-function MoreMenu({ label, active, children }: { label: string; active: number; children: ReactNode }) {
+/** Pop-up preso a um botão, desenhado no <body> (a barra de opções rola e tem máscara de esmaecer, que cortaria o pop-up);
+ *  fecha ao tocar fora ou com Esc (e devolve o foco ao botão). */
+function usePop(width = 290) {
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
@@ -41,14 +43,65 @@ function MoreMenu({ label, active, children }: { label: string; active: number; 
     document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("pointerdown", off, true); document.removeEventListener("keydown", esc); };
   }, [at]);
+  const toggle = (e: React.MouseEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setAt(at ? null : { x: Math.max(8, Math.min(r.left, innerWidth - width - 8)), y: Math.min(r.bottom + 6, innerHeight - 120) });
+  };
+  return { at, ref, btn, toggle, close: () => setAt(null), style: at ? { left: at.x, top: at.y, width } : undefined };
+}
+
+const Chevron = () => <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>;
+
+/** Menu compacto da barra de opções: junta interruptores pouco usados num botão só (a barra fica numa linha). */
+function MoreMenu({ label, active, children }: { label: string; active: number; children: ReactNode }) {
+  const pop = usePop();
   return (
     <>
-      <button ref={btn} type="button" className={"chip ob-more" + (at ? " open" : "")} aria-haspopup="true" aria-expanded={!!at}
-        onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setAt(at ? null : { x: Math.min(r.left, innerWidth - 290), y: r.bottom + 6 }); }}>
-        {label}{active > 0 && <span className="ob-badge" aria-label={`${active} ligadas`}>{active}</span>}
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+      <button ref={pop.btn} type="button" className={"chip ob-more" + (pop.at ? " open" : "")} aria-haspopup="true" aria-expanded={!!pop.at} onClick={pop.toggle}>
+        {label}{active > 0 && <span className="ob-badge" aria-label={`${active} ligadas`}>{active}</span>}<Chevron />
       </button>
-      {at && <div ref={ref} className="ob-pop" role="group" aria-label={label} style={{ left: Math.max(8, at.x), top: at.y }}>{children}</div>}
+      {pop.at && createPortal(<div ref={pop.ref} className="ob-pop" role="group" aria-label={label} style={pop.style}>{children}</div>, document.body)}
+    </>
+  );
+}
+
+/** 0.29: o PINCEL é o que importa na hora de desenhar. Botão com a prévia do traço do pincel atual; abre a lista de
+ *  pincéis com prévias (agrupados). O motor do traço fica no fim da lista, discreto, para quem quer mexer. */
+function BrushPicker({ wide = false }: { wide?: boolean }) {
+  const t = useTool();
+  const pop = usePop(300);
+  const cfg = activeEngineCfg();
+  const b = getBrush(t.brush);
+  const prev = (x: Brush) => <BrushPreview brush={x} color={t.color} width={t.width} sens={t.pressureSens} taper={t.taper} opacity={t.opacity} cfg={cfg} />;
+  const groups = new Map<string, Brush[]>();
+  for (const x of listBrushes()) { const g = x.group ?? "Pincéis"; if (!groups.has(g)) groups.set(g, []); groups.get(g)!.push(x); }
+  return (
+    <>
+      <button ref={pop.btn} type="button" className={"brush-btn" + (wide ? " wide" : "") + (pop.at ? " open" : "")} aria-haspopup="listbox" aria-expanded={!!pop.at}
+        aria-label={`Pincel: ${b.label}`} title="Trocar de pincel" onClick={pop.toggle}>
+        <span className="brush-btn-prev">{prev(b)}</span><span className="brush-btn-name">{b.label}</span><Chevron />
+      </button>
+      {pop.at && createPortal(
+        <div ref={pop.ref} className="ob-pop brush-pop" style={pop.style}>
+          <div className="brush-pop-list" role="listbox" aria-label="Pincéis">
+            {[...groups.entries()].map(([g, list]) => (
+              <div key={g} role="group" aria-label={g}>
+                {groups.size > 1 && <div className="brush-pop-group">{g}</div>}
+                {list.map((x) => (
+                  <button key={x.id} role="option" aria-selected={x.id === b.id} className={x.id === b.id ? "brush-row on" : "brush-row"} onClick={() => { t.setBrush(x.id); pop.close(); }}>
+                    <span className="brush-row-prev">{prev(x)}</span><span>{x.label}</span>
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+          <div className="brush-pop-foot">
+            <label className="brush-engine" title="Motor do traço: como a linha segue a mão (afeta só os próximos traços)">
+              <span>Motor</span><EnginePicker compact />
+            </label>
+            <button className="ob-pop-item" onClick={() => { pop.close(); showPanel("brushes"); }}>Personalizar…</button>
+          </div>
+        </div>, document.body)}
     </>
   );
 }
@@ -78,10 +131,31 @@ export function Hint({ children }: { children: ReactNode }) {
   );
 }
 
+/** Na barra de opções, rótulos conhecidos viram ícones (o nome fica na dica e no leitor de tela); `null` = sem rótulo
+ *  (o próprio controle já diz o que é, como as amostras de cor). */
+const BAR_ICON: Record<string, ReactNode | null> = {
+  Cor: null,
+  Espessura: <><path d="M4 6h16" strokeWidth="1.2" /><path d="M4 12h16" strokeWidth="2.4" /><path d="M4 18.5h16" strokeWidth="4" /></>,
+  Tamanho: <><circle cx="7.5" cy="12" r="2.5" /><circle cx="16" cy="12" r="5" /></>,
+  Opacidade: <><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 010 16z" fill="currentColor" stroke="none" /></>,
+  Estabilizar: <><path d="M3 15c1.5-4 3 2 4.5-1.5S10 9 12 12" /><path d="M14 12h7" /></>,
+  Força: <><path d="M4.5 17a7.5 7.5 0 1115 0" /><path d="M12 17l3.5-5" /></>,
+  Contorno: <rect x="5" y="5" width="14" height="14" rx="2.5" />,
+  Preenchimento: <rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor" fillOpacity=".45" />,
+  Traço: <path d="M3.5 12h3M10.5 12h3M17.5 12h3" />,
+  Tolerância: <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3.5" /></>,
+};
+
 function Field({ label, children, mode }: { label: string; children: ReactNode; mode: Mode }) {
-  return mode === "bar"
-    ? <div className="ob-field" title={label}><span className="ob-label">{label}</span>{children}</div>
-    : <div className="pp-field"><div className="sec-title">{label}</div>{children}</div>;
+  if (mode === "panel") return <div className="pp-field"><div className="sec-title">{label}</div>{children}</div>;
+  const ic = BAR_ICON[label];
+  return (
+    <div className="ob-field" title={ic === undefined ? undefined : label}>
+      {ic === undefined ? <span className="ob-label">{label}</span>
+        : ic && <span className="ob-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{ic}</svg></span>}
+      {children}
+    </div>
+  );
 }
 
 function Range({ value, min, max, step, onChange, fmt, label }: { value: number; min: number; max: number; step: number; onChange: (v: number) => void; fmt: (v: number) => string; label: string }) {
@@ -160,15 +234,9 @@ export function ToolOptions({ mode }: { mode: Mode }) {
   if (editing || tool === "text") return mode === "bar" ? <TextBar /> : <TextPanelBody />;
 
   if (tool === "pen") {
-    const b = getBrush(t.brush);
     return (
       <>
-        <Field label="Pincel" mode={mode}>
-          <select className="ob-select" value={b.id} onChange={(e) => t.setBrush(e.target.value)} aria-label="Pincel">
-            {listBrushes().map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
-          </select>
-        </Field>
-        <Field label="Motor" mode={mode}>{mode === "bar" ? <EnginePicker compact /> : <EnginePicker />}</Field>
+        {mode === "bar" ? <BrushPicker /> : <Field label="Pincel" mode={mode}><BrushPicker wide /></Field>}
         {mode === "panel" && <Field label="Favoritas" mode={mode}><FavPens /></Field>}{/* na barra só ocupava espaço; as favoritas também ficam na barra de ferramentas e no Acesso rápido */}
         <Field label="Cor" mode={mode}><Swatches label="Cor" value={t.color} onPick={(c) => c && applyColor(c, { remember: false })} more /></Field>
         <Field label="Espessura" mode={mode}><Range label="Espessura" value={t.width} min={1} max={14} step={0.5} onChange={(v) => t.set({ width: v })} fmt={(v) => `${v}`} /></Field>
@@ -191,6 +259,12 @@ export function ToolOptions({ mode }: { mode: Mode }) {
           </>
         )}
         {mode === "panel" && <button className="chip" onClick={() => showPanel("brushes")}>Personalizar pincéis…</button>}
+        {mode === "panel" && (
+          <details className="pp-adv">
+            <summary>Motor do traço</summary>
+            <EnginePicker />
+          </details>
+        )}
       </>
     );
   }

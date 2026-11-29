@@ -65,12 +65,23 @@ describe("barras de bloquinhos", () => {
 
   it("aceita lixo sem quebrar e não repete itens", () => {
     expect(normalizeLayout(null).bars.length).toBeGreaterThan(0);
-    const L = normalizeLayout({ version: 3, bars: [{ items: ["pen", "pen", "nada"], dock: "top" }, { items: ["pen"] }] });
+    const L = normalizeLayout({ version: 3, bars: [{ items: ["pen", "pen", "nada"], dock: "meio" }, { items: ["pen"] }] });
     expect(L.bars).toHaveLength(1);
     expect(L.bars[0]).toMatchObject({ items: ["pen"], dock: null });
   });
 
   it("barra solta nunca sai da janela", () => {
     expect(clampPosition({ x: 2000, y: -40 }, { w: 100, h: 50 }, { w: 800, h: 600 })).toEqual({ x: 692, y: 8 });
+  });
+});
+
+describe("barra de cima (0.21)", () => {
+  it("encaixa em cima, deitada, e sobrevive à normalização", async () => {
+    const { makeLayout, normalizeLayout, barsOn, isVertical } = await import("./layout");
+    const L = normalizeLayout(makeLayout({ top: [["pen", "eraser"], ["penbar"]] }));
+    const top = barsOn(L, "top");
+    expect(top).toHaveLength(2);
+    expect(top.every((b) => !isVertical(b))).toBe(true);
+    expect(top[1].items).toEqual(["penbar"]);
   });
 });

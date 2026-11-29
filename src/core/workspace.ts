@@ -3,6 +3,7 @@
 // localStorage; as áreas prontas podem ser alteradas e restauradas ao padrão.
 import { create } from "zustand";
 import { DEFAULT_LAYOUT, Layout, makeLayout, normalizeLayout, useLayout } from "./layout";
+import { AccentId, useTheme } from "./theme";
 import { DockLayout, PanelId, clampFloats, dockOf, normalizeDock, openPanel, removePanel, togglePanel } from "./docking";
 
 export interface Chrome {
@@ -24,9 +25,11 @@ export interface Workspace {
   dock: DockLayout;
   toolbar: Layout;
   chrome: Chrome;
+  /** 0.21: visual que a área aplica ao entrar (tema, destaque) — as áreas "Clip Studio" e "GoodNotes". */
+  look?: { theme?: string; accent?: AccentId };
 }
 
-export type PresetId = "geral" | "desenho" | "mapas" | "escrita" | "estudos" | "organizacao" | "minimalista";
+export type PresetId = "geral" | "desenho" | "mapas" | "escrita" | "estudos" | "organizacao" | "minimalista" | "clipstudio" | "goodnotes";
 
 const FULL: Chrome = { menubar: true, optionsbar: true, statusbar: true, pills: false };
 
@@ -83,6 +86,27 @@ export const PRESETS: { id: PresetId; name: string; hint: string; make: () => Om
     }),
   },
   {
+    id: "clipstudio", name: "Clip Studio", hint: "Como o Clip Studio Paint: tema escuro, ferramentas à esquerda com subferramentas, propriedades, tamanho do pincel e roda de cores; navegador e camadas à direita",
+    make: () => ({
+      chrome: FULL,
+      look: { theme: "clipstudio", accent: "blue" },
+      toolbar: makeLayout({ left: [["hand", "select", "pen", "eraser", "picker", "shape", "line", "text", "tape", "laser", "view"]] }),
+      dock: dockOf({
+        left: { size: 262, stacks: [{ panels: ["subtools"], size: 0.9 }, { panels: ["props"], size: 1.1 }, { panels: ["brushsize"], size: 0.9 }, { panels: ["colorwheel", "colors"], size: 1.2 }] },
+        right: { size: 290, stacks: [{ panels: ["navigator"], size: 0.8 }, { panels: ["layerprops"], size: 0.6 }, { panels: ["layers", "history"], size: 1.3 }] },
+      }),
+    }),
+  },
+  {
+    id: "goodnotes", name: "GoodNotes", hint: "Como o GoodNotes: barra azul de ferramentas em cima, canetas, 3 espessuras e cores logo abaixo; só a folha no resto",
+    make: () => ({
+      chrome: { menubar: false, optionsbar: false, statusbar: false, pills: true },
+      look: { theme: "goodnotes", accent: "blue" },
+      toolbar: makeLayout({ top: [["hand", "pen", "eraser", "select", "text", "shape", "insert", "blocks", "tape", "laser"], ["penbar"]] }),
+      dock: dockOf({}),
+    }),
+  },
+  {
     id: "minimalista", name: "Minimalista", hint: "Só o quadro e as barras flutuantes (o visual clássico)",
     make: () => ({
       chrome: { menubar: false, optionsbar: false, statusbar: false, pills: true },
@@ -115,6 +139,7 @@ export function normalizeWorkspace(raw: any, fallbackId: string): Workspace | nu
     dock: raw.dock ? normalizeDock(raw.dock) : base.dock,
     toolbar: raw.toolbar ? normalizeLayout(raw.toolbar) : base.toolbar,
     chrome: cleanChrome(raw.chrome, base.chrome),
+    ...(raw.look && typeof raw.look === "object" ? { look: { ...(typeof raw.look.theme === "string" ? { theme: raw.look.theme.slice(0, 60) } : {}), ...(typeof raw.look.accent === "string" ? { accent: raw.look.accent as AccentId } : {}) } } : base.look ? { look: base.look } : {}),
   };
 }
 
@@ -187,6 +212,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => {
   const apply = (w: Workspace) => {
     set({ activeId: w.id, dock: w.dock, chrome: w.chrome });
     useLayout.getState().setLayout(w.toolbar);
+    applyLook(w);
     save();
   };
   const freshId = () => `ws-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -267,6 +293,7 @@ export function initWorkspaces(): () => void {
   const st = useWorkspace.getState();
   const w = st.list.find((x) => x.id === st.activeId);
   if (w) useLayout.getState().setLayout(w.toolbar);
+  initLook();
   const unsub = useLayout.subscribe((s, prev) => {
     if (s.layout === prev.layout) return;
     const { list, activeId } = useWorkspace.getState();
@@ -283,3 +310,29 @@ export function initWorkspaces(): () => void {
 export const togglePanelCmd = (id: PanelId) => useWorkspace.getState().updateDock((L) => togglePanel(L, id));
 export const showPanel = (id: PanelId) => useWorkspace.getState().updateDock((L) => openPanel(L, id));
 export const hidePanel = (id: PanelId) => useWorkspace.getState().updateDock((L) => removePanel(L, id));
+
+/** Tema/destaque da área e o atributo `data-ws` (o CSS das áreas "Clip Studio" e "GoodNotes" usa). Ao sair de uma área com
+ *  visual próprio, volta o tema que o usuário usava antes dela. */
+const BEFORE_KEY = "hm-ideas:theme-before-look";
+export function applyLook(w: Workspace) {
+  if (typeof document !== "undefined") document.documentElement.dataset.ws = w.preset ?? "custom";
+  const t = useTheme.getState();
+  let before: { mode: string; accent: AccentId } | null = null;
+  try { before = JSON.parse(localStorage.getItem(BEFORE_KEY) || "null"); } catch { /* nada */ }
+  if (w.look?.theme || w.look?.accent) {
+    if (!before) { try { localStorage.setItem(BEFORE_KEY, JSON.stringify({ mode: t.mode, accent: t.accent })); } catch { /* sem armazenamento */ } }
+    if (w.look.theme && t.mode !== w.look.theme) t.setMode(w.look.theme);
+    if (w.look.accent && t.accent !== w.look.accent) t.setAccent(w.look.accent);
+  } else if (before) {
+    try { localStorage.removeItem(BEFORE_KEY); } catch { /* nada */ }
+    if (t.mode !== before.mode) t.setMode(before.mode);
+    if (t.accent !== before.accent) t.setAccent(before.accent);
+  }
+}
+
+/** Na partida: só o atributo (o tema já foi lido das preferências). */
+export function initLook() {
+  const s = useWorkspace.getState();
+  const w = s.list.find((x) => x.id === s.activeId);
+  if (w && typeof document !== "undefined") document.documentElement.dataset.ws = w.preset ?? "custom";
+}

@@ -8,7 +8,7 @@ import { create } from "zustand";
 export type ItemId =
   | "select" | "pen" | "text" | "eraser" | "laser" | "hand" | "shape" | "line" | "mindmap" | "frame" | "vertex" | "edge"
   | "undo" | "redo" | "options" | "colors" | "size" | "brushes" | "blocks" | "insert" | "templates" | "science" | "mapPanel"
-  | "layers" | "paper" | "finger" | "quick" | "tape" | "pens";
+  | "layers" | "paper" | "finger" | "quick" | "tape" | "pens" | "penbar" | "picker" | "view";
 
 export const ITEMS: { id: ItemId; label: string; hint: string; kind: "tool" | "action" | "widget" }[] = [
   { id: "select", label: "Selecionar / laço", hint: "Selecionar e laço", kind: "tool" },
@@ -40,13 +40,18 @@ export const ITEMS: { id: ItemId; label: string; hint: string; kind: "tool" | "a
   { id: "layers", label: "Camadas", hint: "Painel de camadas", kind: "action" },
   { id: "paper", label: "Papel", hint: "Padrão e cor da folha", kind: "action" },
   { id: "finger", label: "Desenhar com o dedo", hint: "Liga/desliga o dedo desenhando", kind: "action" },
+  { id: "penbar", label: "Faixa de canetas (GoodNotes)", hint: "Tipos de caneta, 3 espessuras e cores num toque", kind: "widget" },
+  { id: "picker", label: "Conta-gotas", hint: "Pegar uma cor do desenho", kind: "action" },
+  { id: "view", label: "Girar/espelhar tela", hint: "Girar a vista e espelhar (sem mudar o desenho)", kind: "widget" },
 ];
 const IDS = ITEMS.map((i) => i.id);
 export const isItemId = (v: unknown): v is ItemId => typeof v === "string" && (IDS as string[]).includes(v);
 export const itemLabel = (id: ItemId) => ITEMS.find((i) => i.id === id)?.label ?? id;
 
-export type Side = "left" | "right" | "bottom";
-export const SIDES: Side[] = ["left", "right", "bottom"];
+export type Side = "left" | "right" | "bottom" | "top";
+export const SIDES: Side[] = ["left", "right", "bottom", "top"];
+/** Bordas onde a barra fica em pé. */
+const upright = (s: Side) => s === "left" || s === "right";
 
 export interface Bar {
   id: string;
@@ -70,7 +75,7 @@ export interface Layout {
 let seq = 0;
 export const newBarId = () => `b${Date.now().toString(36)}${(seq++).toString(36)}`;
 
-export const isVertical = (b: Bar) => (b.dock ? b.dock !== "bottom" : b.vertical);
+export const isVertical = (b: Bar) => (b.dock ? upright(b.dock) : b.vertical);
 export const barsOn = (L: Layout, side: Side) => L.bars.filter((b) => b.dock === side);
 export const floatingBars = (L: Layout) => L.bars.filter((b) => !b.dock);
 export const hiddenItems = (L: Layout): ItemId[] => IDS.filter((id) => !L.bars.some((b) => b.items.includes(id)));
@@ -78,7 +83,7 @@ export const hiddenItems = (L: Layout): ItemId[] => IDS.filter((id) => !L.bars.s
 /** Monta um layout a partir de listas por lado (cada lista vira uma barra). */
 export function makeLayout(spec: Partial<Record<Side, ItemId[][]>>, floats: { items: ItemId[]; x: number; y: number; vertical?: boolean }[] = []): Layout {
   const bars: Bar[] = [];
-  for (const side of SIDES) for (const items of spec[side] ?? []) bars.push({ id: newBarId(), items: [...items], dock: side, x: 0, y: 0, vertical: side !== "bottom" });
+  for (const side of SIDES) for (const items of spec[side] ?? []) bars.push({ id: newBarId(), items: [...items], dock: side, x: 0, y: 0, vertical: upright(side) });
   for (const f of floats) bars.push({ id: newBarId(), items: [...f.items], dock: null, x: f.x, y: f.y, vertical: f.vertical ?? true });
   return normalizeLayout({ version: 3, bars, locked: false });
 }
@@ -138,7 +143,7 @@ export function moveItems(L: Layout, ids: ItemId[], target: ItemTarget): Layout 
       break;
     }
     case "dock": {
-      const nb: Bar = { id: newBarId(), items: valid, dock: target.side, x: 0, y: 0, vertical: target.side !== "bottom" };
+      const nb: Bar = { id: newBarId(), items: valid, dock: target.side, x: 0, y: 0, vertical: upright(target.side) };
       const at = target.before ? bars.findIndex((b) => b.id === target.before) : -1;
       bars = at >= 0 ? [...bars.slice(0, at), nb, ...bars.slice(at)] : [...bars, nb];
       break;
@@ -161,7 +166,7 @@ export function moveBar(L: Layout, barId: string, target: ItemTarget): Layout {
   if (target.kind === "into" && target.bar === barId) return L;
   if (target.kind === "dock") {
     const rest = L.bars.filter((b) => b.id !== barId);
-    const moved: Bar = { ...bar, dock: target.side, vertical: target.side !== "bottom" };
+    const moved: Bar = { ...bar, dock: target.side, vertical: upright(target.side) };
     const at = target.before ? rest.findIndex((b) => b.id === target.before) : -1;
     return { ...L, bars: at >= 0 ? [...rest.slice(0, at), moved, ...rest.slice(at)] : [...rest, moved] };
   }
@@ -212,7 +217,7 @@ function fromV2(r: any): Layout {
   const bars: Bar[] = [];
   for (const s of SIDES) {
     // cada bloco antigo vira uma barra do mesmo lado
-    for (const k of order.filter((x) => side(x) === s)) bars.push({ id: newBarId(), items: [...V2_BLOCKS[k]], dock: s, x: 0, y: 0, vertical: s !== "bottom" });
+    for (const k of order.filter((x) => side(x) === s)) bars.push({ id: newBarId(), items: [...V2_BLOCKS[k]], dock: s, x: 0, y: 0, vertical: upright(s) });
   }
   // grupos flutuantes: o líder guarda a posição, os membros vêm junto
   const leaders = order.filter((k) => side(k) === "float" && !(r.group && r.group[k]));
@@ -249,7 +254,7 @@ export function normalizeLayout(raw: unknown): Layout {
     bars.push({
       id, items, dock,
       x: Number.isFinite(b.x) ? b.x : 140, y: Number.isFinite(b.y) ? b.y : 140,
-      vertical: dock ? dock !== "bottom" : b.vertical === true,
+      vertical: dock ? upright(dock) : b.vertical === true,
     });
   }
   return { version: 3, bars, locked: r.locked === true };

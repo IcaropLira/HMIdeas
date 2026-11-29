@@ -43,7 +43,7 @@ export interface ThemeDef { id: string; label: string; dark: boolean; t: ThemeTo
 const T = (paper: string, ink: string, soft: string, chrome: string, surface: string, surface2: string, danger = ""): ThemeTokens =>
   ({ paper, ink, soft, chrome, surface, surface2, danger });
 
-/** Temas prontos (16 + automático). */
+/** Temas prontos (18 + automático). */
 export const PRESETS: ThemeDef[] = [
   { id: "light", label: "Claro", dark: false, t: T("#eef0f5", "#1b1a2e", "#62627a", "#ffffff", "#ffffff", "#f3f1fa", "#c4264f") },
   { id: "dark", label: "Escuro", dark: true, t: T("#0f0d1f", "#eeebfa", "#a29fbd", "#1a1632", "#221d42", "#2a2450", "#ff7a98") },
@@ -61,6 +61,8 @@ export const PRESETS: ThemeDef[] = [
   { id: "solar-dark", label: "Solar escuro", dark: true, t: T("#002b36", "#eee8d5", "#93a1a1", "#073642", "#0a3f4c", "#0d4a59", "#ff6b5e") },
   { id: "nord", label: "Nórdico", dark: true, t: T("#242933", "#eceff4", "#a3adbf", "#2e3440", "#3b4252", "#434c5e", "#ef8a92") },
   { id: "coffee", label: "Café", dark: true, t: T("#1c1512", "#f2e6dc", "#bba89a", "#271d18", "#30241e", "#3a2c24", "#ff8a7a") },
+  { id: "clipstudio", label: "Clip Studio", dark: true, t: T("#3a3a3a", "#e6e6e6", "#a6a6a6", "#454545", "#4e4e4e", "#575757", "#ff7a7a"), regions: { menu: "#383838", tools: "#3f3f3f", panels: "#474747", status: "#383838", pages: "#424242" } },
+  { id: "goodnotes", label: "GoodNotes", dark: false, t: T("#f4f4f2", "#1d1d1f", "#6b6b70", "#ffffff", "#ffffff", "#f2f2f4", "#d33b4a"), regions: { tools: "#2f62a8", menu: "#2f62a8" } },
   { id: "neon", label: "Neon", dark: true, t: T("#0c0b12", "#f4f1ff", "#a9a3c7", "#15131f", "#1c1929", "#252136", "#ff5fa2"), regions: { tools: "#1f1335" } },
 ];
 

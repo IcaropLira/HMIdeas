@@ -301,12 +301,19 @@ export const useSel = create<SelState>((set) => ({
 interface ViewState {
   camera: Camera;
   setCamera: (c: Camera) => void;
+  /** 0.21: giro da vista (graus) e espelho horizontal — só a tela, o desenho não muda. */
+  rot: number;
+  flip: boolean;
+  setView: (p: Partial<{ rot: number; flip: boolean }>) => void;
 }
 
 /** Câmera: fora do histórico (não é desfazível). */
 export const useView = create<ViewState>((set) => ({
   camera: defaultCamera(),
   setCamera: (camera) => set({ camera }),
+  rot: 0,
+  flip: false,
+  setView: (p) => set((st) => ({ rot: p.rot !== undefined ? ((((Math.round(p.rot * 10) / 10) % 360) + 540) % 360) - 180 : st.rot, flip: p.flip ?? st.flip })),
 }));
 
 interface ToolState {
@@ -319,6 +326,11 @@ interface ToolState {
   /** "stroke": apaga o traço inteiro (Excalidraw). "pixel": corta só o trecho tocado (vetorial). "brush"/"soft": borracha com
    *  motor de pincel que apaga como no Photoshop/Clip Studio (dentro da camada). "intersect": apaga até a interseção. */
   eraserMode: EraserMode;
+  /** Faixa de canetas no estilo GoodNotes (0.21): 3 espessuras e as cores favoritas. */
+  penWidths: [number, number, number];
+  penColors: string[];
+  /** Cor secundária (roda de cores no estilo Clip Studio; X troca). */
+  color2: string;
   /** Pincel cuja ponta a borracha de pincel usa ("brush"); a "soft" usa uma ponta macia própria. */
   eraserBrush: string;
   /** Força da borracha de pincel (0..1). */
@@ -403,6 +415,9 @@ export const useTool = create<ToolState>()(
       eraserSize: 28,
       eraserMode: "stroke",
       eraserBrush: "paint",
+      penWidths: [1.5, 3, 6],
+      penColors: ["#5E5E62", "#E5539B", "#1D1D1F", "#9A5B00"],
+      color2: "#FFFFFF",
       eraserStrength: 1,
       eraserPressure: true,
       pressureSens: 0.8,
@@ -474,6 +489,9 @@ export const useTool = create<ToolState>()(
         smoothing: s.smoothing,
         taper: s.taper,
         brush: s.brush,
+        penWidths: s.penWidths,
+        penColors: s.penColors,
+        color2: s.color2,
         opacity: s.opacity,
         recent: s.recent,
         brushColors: s.brushColors,

@@ -1,5 +1,6 @@
+import type { CSSProperties } from "react";
 import { useTheme } from "../core/theme";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { applyColor, elementColor } from "../core/actions";
 import { brushDyn, getBrush } from "../core/brushes";
 import { StabilizerState, makeStabilizer } from "../core/engine";
@@ -57,6 +58,7 @@ export function CanvasView() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const tool = useTool((s) => s.tool);
   const picking = useTool((s) => s.picking);
+  const hostStyle = useViewTransform();
 
   useEffect(() => {
     const host = hostRef.current!;
@@ -802,6 +804,7 @@ export function CanvasView() {
         {
           getTool: () => useTool.getState().tool,
           // Com Selecionar, o dedo seleciona/arrasta; pan e zoom ficam com 2 dedos.
+          getView: () => { const v = useView.getState(); return { rot: v.rot, flip: v.flip }; },
           getFingerDraws: () => useTool.getState().fingerDraws || ["select", "mindmap", "frame", "laser", "laserpen", "tape"].includes(useTool.getState().tool),
         },
       );
@@ -819,9 +822,36 @@ export function CanvasView() {
   }, []);
 
   return (
-    <div ref={hostRef} className="canvas-host">
+    <div ref={hostRef} className="canvas-host" style={hostStyle}>
       <canvas ref={canvasRef} tabIndex={0} className={`canvas ${tool}${picking ? " pick" : ""}`} />
       <EmbedLayer />
     </div>
   );
+}
+
+/**
+ * Vista girada/espelhada (0.21, como "Girar tela" do Clip Studio): só CSS no contêiner — o desenho e as coordenadas do mundo
+ * não mudam (InputController desfaz o giro nos pontos). Girada, o contêiner vira um quadrado do tamanho da diagonal da janela
+ * para cobrir os cantos; a câmera é deslocada para a vista não "pular" quando o tamanho muda.
+ */
+function useViewTransform(): CSSProperties | undefined {
+  const rot = useView((s) => s.rot);
+  const flip = useView((s) => s.flip);
+  const [win, setWin] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  useEffect(() => {
+    const on = () => setWin({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
+  const D = rot ? Math.ceil(Math.hypot(win.w, win.h)) : 0;
+  const off = rot ? { x: (D - win.w) / 2, y: (D - win.h) / 2 } : { x: 0, y: 0 };
+  const prev = useRef(off);
+  useEffect(() => {
+    const dx = off.x - prev.current.x, dy = off.y - prev.current.y;
+    prev.current = off;
+    if (dx || dy) { const v = useView.getState(); v.setCamera(panBy(v.camera, dx, dy)); }
+  }, [off.x, off.y]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!rot && !flip) return undefined;
+  const transform = `rotate(${rot}deg)${flip ? " scaleX(-1)" : ""}`;
+  return rot ? { inset: "auto", left: -off.x, top: -off.y, width: D, height: D, transform } : { transform };
 }

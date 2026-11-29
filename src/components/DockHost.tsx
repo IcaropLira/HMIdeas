@@ -1,6 +1,7 @@
 // Gerenciador de janelas acopláveis (UI). Áreas de encaixe nas 4 bordas com pilhas de abas, janelas flutuantes,
 // divisórias redimensionáveis, recolher em ícones e indicadores de encaixe durante o arraste. O estado é o
 // DockLayout do workspace ativo (core/docking.ts, puro); aqui só se desenha e se traduzem gestos em operações.
+import { BrushSizePanel, ColorWheelPanel, LayerPropsPanel, SubToolsPanel } from "./CspPanels";
 import { StudyPanel } from "./Study";
 import { OrganizePanel } from "./Organize";
 import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -28,6 +29,10 @@ import { OptionsBar } from "./ToolOptions";
 import { StatusBar } from "./StatusBar";
 
 export const PANEL_ICON: Record<PanelId, ReactNode> = {
+  subtools: <><path d="M4 6h16M4 12h10M4 18h13" /><circle cx="19" cy="12" r="1.5" /></>,
+  brushsize: <><circle cx="6" cy="12" r="1.5" /><circle cx="12" cy="12" r="3" /><circle cx="19" cy="12" r="4.5" /></>,
+  colorwheel: <><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="4.5" /><rect x="10" y="10" width="4" height="4" /></>,
+  layerprops: <><path d="M12 3.5l8.5 4.5L12 12.5 3.5 8z" /><path d="M5 16h14M5 20h9" /></>,
   organize: <><rect x="3.5" y="4" width="7" height="7" rx="1.5" /><rect x="13.5" y="13" width="7" height="7" rx="1.5" /><path d="M10.5 7.5h3a3 3 0 013 3V13" /></>,
   study: <><path d="M3 8l9-4 9 4-9 4-9-4z" /><path d="M7 10v5c0 1.5 2.2 3 5 3s5-1.5 5-3v-5" /></>,
   quick: <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" />,
@@ -72,6 +77,10 @@ function PanelView({ id }: { id: PanelId }) {
     case "map": return <MapPanel />;
     case "science": return <SciencePanel />;
     case "shortcuts": return <ShortcutsPanel />;
+    case "subtools": return <SubToolsPanel />;
+    case "brushsize": return <BrushSizePanel />;
+    case "colorwheel": return <ColorWheelPanel />;
+    case "layerprops": return <LayerPropsPanel />;
   }
 }
 

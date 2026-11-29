@@ -124,6 +124,9 @@ HM Ideas é um app próprio de quadro branco + caderno de anotações com caneta
 - [x] 0.20 (Pincéis do Clip Studio + borracha): leitor de .sut (SQLite/tar próprios), 8 pincéis embutidos, ponta de imagem, spray,
   giro aleatório, variação de cor, textura de papel; borracha de pincel (apaga na camada), goma suave, apagar até a interseção
 - [ ] 0.20: aquarela/mistura de cor e pincel duplo do CSP; textura nas miniaturas/exportação (hoje saem lisas); ponta de imagem no SVG exportado
+- [x] 0.21 (Interfaces Clip Studio e GoodNotes): áreas de trabalho com visual próprio, painéis Subferramenta/Tamanho do pincel/Roda de cores/
+  Propriedades da camada, barra de cima, faixa de canetas (3 espessuras + cores), conta-gotas na barra, girar/espelhar a tela, cor secundária (X)
+- [ ] 0.21: com a tela girada, editores de texto/bloco e arrastar arquivos ainda usam as coordenadas da tela reta
 - [ ] M3: **Reconhecimento de formas, escrita→texto, busca em manuscrito**, templates, adesivos, áudio
 
 ## Brushes (pincéis)
@@ -626,3 +629,15 @@ O dono NÃO baixa zip a cada mudança. Ele aplica **patches** com `npm run patch
   que está EMBAIXO dele na mesma camada: a camada que tem algum fica isolada com filtro (`Renderer.isolate`); ao vivo o traço entra na camada
   (sem congelar a página). Não é selecionável (`interactiveElements`/`isEraseStroke`); SVG usa máscaras encadeadas (`withErase`); miniatura
   pinta com a cor da folha. Tamanho da borracha até 300 px; Shift+E percorre os modos.
+
+### Interfaces Clip Studio e GoodNotes (0.21)
+- `Workspace.look?` ({theme, accent}) aplicado por `applyLook` ao trocar de área (guarda o tema anterior em `hm-ideas:theme-before-look` e
+  devolve ao sair); `html[data-ws]` = id da área pronta (o CSS das áreas "clipstudio"/"goodnotes" depende dele). Temas novos `clipstudio`/`goodnotes`.
+- `layout.ts`: lado `"top"` (barra deitada; `.bars-top`, zona de soltar em cima). Itens novos: `penbar` (`components/PenBar.tsx`: tipos de caneta,
+  3 espessuras `useTool.penWidths`, cores `penColors`; tocar na ativa ajusta; botão direito numa cor remove), `picker` (conta-gotas), `view`.
+- Painéis novos (`components/CspPanels.tsx`): `subtools` (variações da ferramenta ativa), `brushsize` (tamanhos prontos; caneta mostra a espessura
+  EFETIVA = largura × `size` do pincel), `colorwheel` (anel de matiz + quadrado S/V em canvas; `useTool.color2` + comando `color.swap`, X),
+  `layerprops`.
+- **Girar/espelhar a vista** (`useView.rot/flip`, `ViewControls`, comandos `view.rot*`/`view.flip`): CSS no `.canvas-host` (girado ele vira um
+  quadrado da diagonal da janela, e a câmera é deslocada para a vista não pular); `InputController.toLocal` desfaz o giro/espelho nos pontos e na
+  roda. O documento não muda. Limitação: overlays DOM fora do host (editores de texto/bloco) não giram junto.

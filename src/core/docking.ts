@@ -5,7 +5,8 @@
 
 export type PanelId =
   | "props" | "transform" | "align" | "objects" | "layers" | "colors" | "brushes" | "history" | "navigator"
-  | "library" | "materials" | "shortcuts" | "text" | "tools" | "paper" | "map" | "science" | "quick" | "study" | "organize";
+  | "library" | "materials" | "shortcuts" | "text" | "tools" | "paper" | "map" | "science" | "quick" | "study" | "organize"
+  | "subtools" | "brushsize" | "colorwheel" | "layerprops";
 
 export interface PanelInfo { id: PanelId; label: string; hint: string }
 
@@ -13,12 +14,16 @@ export interface PanelInfo { id: PanelId; label: string; hint: string }
 export const PANELS: PanelInfo[] = [
   { id: "quick", label: "Acesso rápido", hint: "Favoritas, recentes, presets, ajustes anteriores e macros" },
   { id: "tools", label: "Ferramentas", hint: "Todas as ferramentas e subferramentas" },
+  { id: "subtools", label: "Subferramenta", hint: "Variações da ferramenta ativa (pincéis, modos da borracha, formas…)" },
+  { id: "brushsize", label: "Tamanho do pincel", hint: "Tamanhos prontos, como no Clip Studio" },
   { id: "props", label: "Propriedades", hint: "Opções da ferramenta ou do objeto selecionado" },
   { id: "transform", label: "Transformação", hint: "Posição, tamanho, giro e espelhar" },
   { id: "align", label: "Alinhamento", hint: "Alinhar, distribuir, igualar, grade e encaixe" },
   { id: "objects", label: "Objetos", hint: "Árvore de objetos, grupos e subgrupos" },
   { id: "layers", label: "Camadas", hint: "Camadas da página" },
+  { id: "layerprops", label: "Propriedades da camada", hint: "Mesclagem, opacidade, recorte e cor da camada ativa" },
   { id: "colors", label: "Cores", hint: "Seletor de cor, paletas e recentes" },
+  { id: "colorwheel", label: "Roda de cores", hint: "Anel de matiz + quadrado, cor principal e secundária" },
   { id: "brushes", label: "Pincéis", hint: "Pincéis da caneta" },
   { id: "text", label: "Texto", hint: "Fontes, tamanho, estilo e espaçamento" },
   { id: "history", label: "Histórico", hint: "Passos de desfazer/refazer" },

@@ -1906,3 +1906,75 @@ html.doc-gray .canvas-host canvas { filter: grayscale(1); }
 
 /* ---------- Pincéis do Clip Studio (0.20) ---------- */
 .brush-group-title { margin: 10px 2px 4px; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-soft); }
+
+/* ---------- 0.21: barra de cima, faixa de canetas (GoodNotes) e áreas "Clip Studio"/"GoodNotes" ---------- */
+.bars-top { position: fixed; z-index: 5; top: calc(10px + var(--insetT, 0px) + env(safe-area-inset-top, 0px));
+  left: calc(50% + (var(--side) + var(--insetL, 0px) - var(--insetR, 0px)) / 2); transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none;
+  max-width: calc(100vw - var(--side) - var(--insetL, 0px) - var(--insetR, 0px) - 16px); }
+.bars-top > * { pointer-events: auto; }
+body[data-pills="on"] .bars-top { top: calc(64px + var(--insetT, 0px) + env(safe-area-inset-top, 0px)); }
+.dz[data-side="top"] { left: 50%; transform: translateX(-50%); top: calc(12px + var(--insetT, 0px)); width: min(280px, 40vw); height: 56px; }
+
+.penbar { display: flex; align-items: center; gap: 4px; position: relative; }
+.pb-group { display: flex; align-items: center; gap: 2px; }
+.pb-sep { width: 1px; height: 26px; background: var(--line); margin: 0 6px; }
+.pb-btn { width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: calc(12px * var(--rs, 1)); background: none; color: var(--ink); cursor: pointer; }
+.pb-btn.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent-strong, var(--accent)); }
+.pb-w { display: block; width: 22px; border-radius: 99px; background: currentColor; }
+.pb-color { width: 30px; height: 30px; margin: 7px; border-radius: 50%; border: 0; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); position: relative; }
+.pb-color.on { box-shadow: 0 0 0 3px var(--chrome), 0 0 0 5px color-mix(in srgb, var(--ink) 25%, transparent); }
+.pb-color::after { content: ""; position: absolute; inset: -7px; }
+.pb-add { width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; color: var(--ink-soft); cursor: pointer; }
+.pb-pop { position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px; background: var(--chrome); border: 1px solid var(--line); border-radius: calc(12px * var(--rs, 1)); box-shadow: var(--shadow); }
+.pb-pop input { width: 180px; accent-color: var(--accent); }
+
+/* GoodNotes: faixa azul de ponta a ponta com as ferramentas brancas; a faixa de canetas é um cartão branco logo abaixo */
+html[data-ws="goodnotes"] .bars-top > .tbar:first-child { background: var(--r-tools, #2f62a8); border: 0; box-shadow: 0 0 0 100vw var(--r-tools, #2f62a8); clip-path: inset(-12px -100vw); border-radius: 0; }
+html[data-ws="goodnotes"] .bars-top > .tbar:first-child .btn { color: #fff; }
+html[data-ws="goodnotes"] .bars-top > .tbar:first-child .btn.on, html[data-ws="goodnotes"] .bars-top > .tbar:first-child .btn[aria-pressed="true"] { background: #fff; color: var(--r-tools, #2f62a8); }
+html[data-ws="goodnotes"] .bars-top > .tbar:nth-child(2) { border-radius: calc(22px * var(--rs, 1)); padding: 4px 10px; }
+html[data-ws="goodnotes"] body[data-pills="on"] .bars-top { top: calc(58px + var(--insetT, 0px)); }
+
+/* Clip Studio: tudo mais compacto e quadrado, abas e títulos pequenos */
+html[data-ws="clipstudio"] .dock-head, html[data-ws="clipstudio"] .dock-tab { font-size: 11.5px; }
+html[data-ws="clipstudio"] .bars-side .tbar { border-radius: 4px; }
+.viewctl { display: flex; gap: 2px; align-items: center; }
+.vbar .viewctl { flex-direction: column; }
+.viewctl-deg { font-size: 11px; font-variant-numeric: tabular-nums; min-width: 26px; }
+
+/* Subferramenta / Tamanho do pincel / Roda de cores / Propriedades da camada (0.21) */
+.subtools { display: grid; gap: 2px; padding: 6px; }
+.st-group h4 { margin: 6px 4px 2px; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-soft); }
+.st-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 2px 8px; border: 0; border-radius: calc(6px * var(--rs, 1)); background: none; color: var(--ink); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.st-row:hover { background: var(--surface-2); }
+.st-row.on { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+.st-prev { flex: none; width: 70px; height: 22px; overflow: hidden; display: grid; place-items: center; }
+.st-prev .bprev { width: 70px; height: 20px; }
+.brushsize { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 2px; padding: 6px; }
+.bs-cell { display: grid; place-items: center; gap: 2px; min-height: 50px; padding: 4px 0; border: 0; border-radius: calc(6px * var(--rs, 1)); background: none; color: var(--ink); cursor: pointer; }
+.bs-cell:hover { background: var(--surface-2); }
+.bs-cell.on { background: color-mix(in srgb, var(--accent) 26%, transparent); }
+.bs-dot { display: block; border-radius: 50%; background: currentColor; }
+.bs-cell small { font-size: 10.5px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.cwheel { display: grid; justify-items: center; gap: 8px; padding: 10px; }
+.cw-wheel { position: relative; touch-action: none; cursor: crosshair; }
+.cw-wheel canvas { position: absolute; left: 0; top: 0; }
+.cw-mark { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.6); pointer-events: none; }
+.cw-pair { display: flex; align-items: center; gap: 8px; width: 100%; }
+.cw-main, .cw-sub { width: 34px; height: 34px; border: 2px solid var(--chrome); border-radius: 6px; box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
+.cw-sub { width: 26px; height: 26px; margin-left: -18px; margin-top: 18px; }
+.cw-hex { margin-left: auto; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--ink-soft); }
+.layerprops { display: grid; gap: 8px; padding: 10px; }
+.lp-name { font-weight: 600; font-size: 13px; }
+.lp-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
+.lp-row > span { min-width: 70px; color: var(--ink-soft); }
+.lp-row select { flex: 1; min-height: 32px; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+.lp-row input[type="range"] { flex: 1; accent-color: var(--accent); }
+.lp-colors { gap: 6px; }
+html[data-ws="goodnotes"] .bars-top { z-index: 3; }
+html[data-ws="goodnotes"] .bars-top > .tbar:nth-child(2) { background: #ffffff; color: #1d1d1f; border: 1px solid rgba(0,0,0,.08); }
+html[data-ws="goodnotes"] .bars-top > .tbar:nth-child(2) .pb-btn { color: #1d1d1f; }
+html[data-ws="goodnotes"] .bars-top > .tbar:nth-child(2) .pb-btn.on { background: #dcebf8; color: #2f62a8; }
+html[data-ws="goodnotes"] .bars-top > .tbar:nth-child(2) .pb-add { color: #8a8a90; }

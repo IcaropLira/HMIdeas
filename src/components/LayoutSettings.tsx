@@ -2,7 +2,7 @@
 import { Icon } from "./Icon";
 import { Bar, ItemId, Layout, Side, hiddenItems, hideItem, itemLabel, moveBar, moveItems, rotateBar, showItem } from "../core/layout";
 
-const SIDE_LABEL: Record<Side, string> = { left: "Esquerda", right: "Direita", bottom: "Embaixo" };
+const SIDE_LABEL: Record<Side, string> = { left: "Esquerda", right: "Direita", bottom: "Embaixo", top: "Em cima" };
 
 export function BarsPane({ layout, onChange, onLocked, onReset }: { layout: Layout; onChange: (L: Layout) => void; onLocked: (v: boolean) => void; onReset: () => void }) {
   const hidden = hiddenItems(layout);
@@ -38,7 +38,7 @@ export function BarsPane({ layout, onChange, onLocked, onReset }: { layout: Layo
                   const v = e.target.value;
                   onChange(v === "float" ? moveBar(layout, b.id, { kind: "float", x: 160 + k * 24, y: 140 + k * 24, vertical: b.vertical }) : moveBar(layout, b.id, { kind: "dock", side: v as Side }));
                 }}>
-                <option value="left">Esquerda</option><option value="right">Direita</option><option value="bottom">Embaixo</option><option value="float">Solta</option>
+                <option value="left">Esquerda</option><option value="right">Direita</option><option value="bottom">Embaixo</option><option value="top">Em cima</option><option value="float">Solta</option>
               </select>
               {!b.dock && (
                 <button className="btn sm" onClick={() => onChange(rotateBar(layout, b.id))} aria-label={`Girar a barra ${k + 1}`} title="Girar (horizontal ↔ vertical)">

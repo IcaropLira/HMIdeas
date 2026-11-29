@@ -1,3 +1,5 @@
+import { PenBar } from "./PenBar";
+import { ViewControls } from "./ViewControls";
 import { ERASER_MODES } from "../core/store";
 import { FavPens } from "./FavPens";
 import { BlockTiles } from "./BlockGallery";
@@ -87,7 +89,7 @@ const BRUSH_ICON: Record<string, ReactNode> = {
   brushpen: <><path d="M20 4l-8.5 8.5" /><path d="M11.5 12.5c-2.5-.5-4.5 1-4.5 3.5 0 1.5-1 2.5-3 3 2.5 2 7.5 1 8-1.5.4-2-.2-3.8-.5-5z" /></>,
 };
 
-type DockSide = "bottom" | "left" | "right" | "float";
+type DockSide = "bottom" | "left" | "right" | "top" | "float";
 type Panel = null | "options" | "blocks" | "quick" | "paper" | "feel" | "shape" | "text" | "brush" | "color" | "eraser" | "laser" | "map" | "templates" | "insert" | "layers" | "science";
 
 export function Toolbar() {
@@ -159,7 +161,11 @@ export function Toolbar() {
     const a = anchorRef.current;
     anchorRef.current = null;
     setPanel((cur) => (cur === p ? null : p));
-    if (a && a.side !== "bottom") {
+    if (a && a.side === "top") {
+      // barra de cima (GoodNotes): o painel abre logo abaixo do botão
+      const w = Math.min(440, window.innerWidth - 16);
+      placePanel(Math.max(8, Math.min(window.innerWidth - w - 8, a.rect.left)), a.rect.bottom + 8);
+    } else if (a && a.side !== "bottom") {
       // Botão de uma barra lateral ou flutuante: o painel abre ao lado dele, para o lado onde há mais espaço.
       const w = Math.min(440, window.innerWidth - 16);
       const toRight = a.side === "left" || (a.side === "float" && a.rect.left + a.rect.width / 2 < window.innerWidth / 2);
@@ -268,6 +274,14 @@ export function Toolbar() {
         <button className={panel === "color" ? "swatch more on" : "swatch more"} onClick={() => toggle("color")} aria-expanded={panel === "color"} aria-label="Mais cores" title="Mais cores" />
       </div>
     ),
+    penbar: <PenBar onMoreColors={() => toggle("color")} />,
+    picker: (
+      <button className={t.picking ? "btn on" : "btn"} aria-pressed={t.picking} title="Conta-gotas (Alt segurado também pega cor)" aria-label="Conta-gotas"
+        onClick={() => t.set({ picking: !t.picking })}>
+        <Icon><path d="M14 4l6 6-2 2-6-6z" /><path d="M13 7l-8 8v4h4l8-8" /></Icon>
+      </button>
+    ),
+    view: <ViewControls />,
     size: (
       <label className="sizeitem" data-nodrag>
         <span className="sr">{erasing ? "Tamanho da borracha" : "Espessura do traço"}</span>
@@ -305,7 +319,7 @@ export function Toolbar() {
       </div>
     );
   };
-  const left = barsOn(layout, "left"), right = barsOn(layout, "right"), bottom = barsOn(layout, "bottom"), floats = floatingBars(layout);
+  const left = barsOn(layout, "left"), right = barsOn(layout, "right"), bottom = barsOn(layout, "bottom"), top = barsOn(layout, "top"), floats = floatingBars(layout);
 
   // As barras laterais empurram a barra de baixo para não ficarem uma em cima da outra (ver .dock no CSS).
   useEffect(() => {
@@ -562,6 +576,7 @@ export function Toolbar() {
         <input ref={fileRef} id="hm-open-input" type="file" accept=".hiraku,application/json" hidden onChange={(e) => { void open(e.target.files?.[0]); e.target.value = ""; }} />
       </div>
 
+      {top.length > 0 && <div className="bars-top" data-rail="top">{top.map(renderBar)}</div>}
       {left.length > 0 && (
         <div className="bars-side left" ref={leftRef} data-rail="left">{left.map(renderBar)}</div>
       )}
@@ -586,7 +601,7 @@ export function Toolbar() {
 
       {dragging && (
         <div className="dropzones" aria-hidden="true">
-          {(["left", "bottom", "right"] as const).map((side) => (
+          {(["left", "bottom", "right", "top"] as const).map((side) => (
             <div key={side} className={dropHint === `dock:${side}` ? "dz on" : "dz"} data-side={side} />
           ))}
         </div>

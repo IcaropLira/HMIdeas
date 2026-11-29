@@ -20,6 +20,8 @@ import { AlgoPlayer } from "./components/AlgoPlayer";
 import { BlockEditor } from "./components/BlockEditor";
 import { BlockInlineEditor } from "./components/BlockInlineEditor";
 import { PageEditor } from "./components/PageEditor";
+import { TextDocView } from "./components/TextDocView";
+import { TextDocGallery } from "./components/TextDocGallery";
 import { BlockLibrary } from "./components/BlockGallery";
 import { EdgeLabelEditor } from "./components/EdgeLabelEditor";
 import { useTheme } from "./core/theme";
@@ -66,7 +68,9 @@ export default function App() {
       <CanvasView />
       <WindowChrome />
       <PageNav />
+      <TextDocView />
       <NotebookManager />
+      <TextDocGallery />
       <Sidebar />
       <Toolbar />
       <TemplateGallery />

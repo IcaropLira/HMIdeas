@@ -10,6 +10,7 @@ import { PageSize, cleanPageSize } from "./pageSize";
 
 import { cleanAssets } from "./assets";
 import { Ruler, cleanRulers } from "./rulers";
+import { TextDoc, cleanTextDoc } from "./textDoc";
 export type ID = string;
 
 /** Ponto de tinta em coordenadas do MUNDO (não da tela). */
@@ -496,6 +497,8 @@ export interface DocMeta {
   unit?: "px" | "in" | "cm" | "mm" | "pt" | "pica";
   colorMode?: "rgb" | "gray";
   bitDepth?: 8 | 16 | 32;
+  /** 0.23: "text" = documento de texto (abre no editor de texto; o quadro fica por baixo). */
+  kind?: "text";
 }
 
 export interface HirakuDoc {
@@ -504,6 +507,8 @@ export interface HirakuDoc {
   meta?: DocMeta;
   /** 0.20: recursos binários (pontas de pincel, texturas): id → data URL. Ver core/assets.ts. */
   assets?: Record<string, string>;
+  /** 0.23: documento de texto (páginas e subpáginas em Markdown, como o bloco Página). Ver core/textDoc.ts. */
+  text?: TextDoc;
 }
 
 export const newId = (): ID => crypto.randomUUID();
@@ -708,6 +713,7 @@ export function normalizeDoc(raw: unknown): HirakuDoc {
     })),
     ...(cleanDocMeta(d.meta) ? { meta: cleanDocMeta(d.meta) } : {}),
     ...(cleanAssets(d.assets) ? { assets: cleanAssets(d.assets) } : {}),
+    ...(cleanTextDoc(d.text) ? { text: cleanTextDoc(d.text) } : {}),
   };
 }
 
@@ -722,6 +728,7 @@ export function cleanDocMeta(m: unknown): DocMeta | undefined {
   if (["px", "in", "cm", "mm", "pt", "pica"].includes(x.unit)) out.unit = x.unit;
   if (x.colorMode === "rgb" || x.colorMode === "gray") out.colorMode = x.colorMode;
   if (x.bitDepth === 8 || x.bitDepth === 16 || x.bitDepth === 32) out.bitDepth = x.bitDepth;
+  if (x.kind === "text") out.kind = "text";
   return Object.keys(out).length ? out : undefined;
 }
 

@@ -15,6 +15,8 @@ import { fitActivePage, resetPageCameras } from "../core/pageView";
 import { COVER_PATTERNS, COVER_STYLES, Cover, Folder, STUDY_PAPERS, cleanCover, cleanFolders, coverCss, pageFromTemplate } from "../core/notebook";
 import { usePageTemplates } from "../core/pageTemplateStore";
 import { openNewDocument } from "./NewDocumentDialog";
+import { TextPageThumb, useTextDocGallery } from "./TextDocGallery";
+import type { TextDoc } from "../core/textDoc";
 
 type Notebook = { id: string; name: string; updatedAt: number; createdAt?: number; color?: string; favorite?: boolean; folder?: string; cover?: Cover; doc: HirakuDoc };
 const FOLDERS_KEY = "hm-ideas:folders-v1";
@@ -110,8 +112,14 @@ function ago(t: number): string {
 const greeting = () => { const h = new Date().getHours(); return h < 5 ? "Boa noite" : h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite"; };
 
 /** Capa: papel + conteúdo real da primeira página (ou cor/degradê/padrão com título), com a lombada colorida. */
-const CoverArt = memo(function CoverArt({ page, color, cover, title }: { page: Page; color: string; cover?: Cover; title: string }) {
-  const { paths, viewBox } = useMemo(() => pageThumb(page), [page]);
+const CoverArt = memo(function CoverArt({ page, color, cover, title, text }: { page: Page; color: string; cover?: Cover; title: string; text?: TextDoc }) {
+  const { paths, viewBox } = useMemo(() => (text ? { paths: [], viewBox: "" } : pageThumb(page)), [page, text]);
+  if (text && (!cover || cover.style === "page")) return (
+    <div className="nb-cover" style={{ ["--spine" as string]: color }}>
+      <div className="nb-paper nb-text"><TextPageThumb text={text} /></div>
+      <span className="nb-spine" />
+    </div>
+  );
   if (cover && cover.style !== "page") return (
     <div className="nb-cover" style={{ ["--spine" as string]: color }}>
       <div className="nb-paper nb-art" style={{ background: coverCss(cover, color) }}>
@@ -322,7 +330,7 @@ export function NotebookManager() {
     <article className={n.id === active ? "nb-card active" : "nb-card"} key={n.id} draggable={!renameId}
       onDragStart={(e) => { e.dataTransfer.setData("text/x-hm-notebook", n.id); e.dataTransfer.effectAllowed = "move"; }}>
       <button className="nb-open" onClick={() => void switchTo(n)} aria-label={`Abrir ${n.name}`}>
-        <CoverArt page={n.doc.pages[0]} color={coverOf(n)} cover={n.cover} title={n.name} />
+        <CoverArt page={n.doc.pages[0]} color={coverOf(n)} cover={n.cover} title={n.name} text={n.doc.meta?.kind === "text" ? n.doc.text : undefined} />
       </button>
       <div className="nb-info">
         {renameId === n.id ? (
@@ -402,6 +410,7 @@ export function NotebookManager() {
             <section>
               <div className="nb-new-head">
                 <h2>Novo caderno</h2>
+                <button className="btn sm nb-newdoc" onClick={() => useTextDocGallery.getState().set(true)} title="Documento só de texto, com páginas e subpáginas (Alt+Shift+N)">Documento de texto…</button>
                 <button className="btn sm nb-newdoc" onClick={() => openNewDocument()} title="Escolher tamanho, resolução, unidade e fundo (Ctrl+N)">Novo documento…</button>
                 <div className="seg fmt-seg" role="radiogroup" aria-label="Formato do caderno">
                   {PAGE_SIZES.map((f) => (

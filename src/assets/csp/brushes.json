@@ -26,8 +26,8 @@
    "rotRandom": 0.39
   },
   "pressureOpacity": 1,
-  "hint": "Pincel do Clip Studio (10 px no original).",
-  "group": "Clip Studio"
+  "hint": "10 px no original.",
+  "group": "Painting"
  },
  {
   "kind": "outline",
@@ -54,8 +54,8 @@
    "jitter": 0
   },
   "pressureOpacity": 1,
-  "hint": "Pincel do Clip Studio (13 px no original).",
-  "group": "Clip Studio"
+  "hint": "13 px no original.",
+  "group": "Painting"
  },
  {
   "kind": "outline",
@@ -83,8 +83,8 @@
    "image": "csp:chalky-square-classico-tip"
   },
   "pressureOpacity": 1,
-  "hint": "Pincel do Clip Studio (70 px no original).",
-  "group": "Clip Studio"
+  "hint": "70 px no original.",
+  "group": "Painting"
  },
  {
   "kind": "outline",
@@ -112,13 +112,13 @@
    "image": "csp:quadrado-v2-tip"
   },
   "pressureOpacity": 0.37,
-  "hint": "Pincel do Clip Studio (93 px no original).",
+  "hint": "93 px no original.",
   "texture": {
    "id": "csp:quadrado-v2-texture",
    "scale": 1.94,
    "density": 1
   },
-  "group": "Clip Studio"
+  "group": "Painting"
  },
  {
   "kind": "outline",
@@ -145,8 +145,8 @@
    "jitter": 0
   },
   "pressureOpacity": 1,
-  "hint": "Pincel do Clip Studio (619 px no original).",
-  "group": "Clip Studio"
+  "hint": "619 px no original.",
+  "group": "Painting"
  },
  {
   "kind": "outline",
@@ -176,8 +176,8 @@
    "count": 2
   },
   "pressureOpacity": 1,
-  "hint": "Pincel do Clip Studio (171 px no original). Aquarela/mistura de cores não reproduzida (pinta com a cor pura).",
-  "group": "Clip Studio"
+  "hint": "171 px no original. Aquarela/mistura de cores não reproduzida (pinta com a cor pura).",
+  "group": "Painting"
  },
  {
   "kind": "outline",
@@ -211,8 +211,8 @@
    "valJ": 0.09
   },
   "pressureOpacity": 0,
-  "hint": "Pincel do Clip Studio (68 px no original).",
-  "group": "Clip Studio"
+  "hint": "68 px no original.",
+  "group": "Painting"
  },
  {
   "kind": "outline",
@@ -243,7 +243,7 @@
    "rotRandom": 0.49
   },
   "pressureOpacity": 1,
-  "hint": "Pincel do Clip Studio (120 px no original).",
-  "group": "Clip Studio"
+  "hint": "120 px no original.",
+  "group": "Painting"
  }
 ]

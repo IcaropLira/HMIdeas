@@ -40,7 +40,7 @@ export const ITEMS: { id: ItemId; label: string; hint: string; kind: "tool" | "a
   { id: "layers", label: "Camadas", hint: "Painel de camadas", kind: "action" },
   { id: "paper", label: "Papel", hint: "Padrão e cor da folha", kind: "action" },
   { id: "finger", label: "Desenhar com o dedo", hint: "Liga/desliga o dedo desenhando", kind: "action" },
-  { id: "penbar", label: "Faixa de canetas (GoodNotes)", hint: "Tipos de caneta, 3 espessuras e cores num toque", kind: "widget" },
+  { id: "penbar", label: "Faixa de canetas", hint: "Tipos de caneta, 3 espessuras e cores num toque", kind: "widget" },
   { id: "picker", label: "Conta-gotas", hint: "Pegar uma cor do desenho", kind: "action" },
   { id: "ruler", label: "Réguas", hint: "Linear, paralela, radial, concêntrica, simetria e perspectiva", kind: "tool" },
   { id: "view", label: "Girar/espelhar tela", hint: "Girar a vista e espelhar (sem mudar o desenho)", kind: "widget" },

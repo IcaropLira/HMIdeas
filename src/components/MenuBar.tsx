@@ -13,12 +13,12 @@ import { checkForUpdates, isTauri } from "../core/updater";
 type Item = string | "-" | { label: string; items: Item[] } | { label: string; act: () => void; hint?: string };
 
 const MENUS: { label: string; items: () => Item[] }[] = [
-  { label: "Arquivo", items: () => ["file.new", "file.home", "-", "file.open", "file.save", "file.attach", "-", "file.export", "file.exportNotebook", "file.importPdf", "file.backup", "-", "page.new", "page.duplicate", "page.prev", "page.next",
+  { label: "Arquivo", items: () => ["file.new", "file.newText", "text.add", "file.home", "-", "file.open", "file.save", "file.attach", "-", "file.export", "file.exportNotebook", "file.importPdf", "file.backup", "-", "page.new", "page.duplicate", "page.prev", "page.next",
     "-", { label: `Verificar atualizações · v${APP_VERSION}`, act: () => void checkForUpdates(true) },
     ...(isTauri() ? [] : [{ label: "Baixar o app", act: () => { location.href = `${import.meta.env.BASE_URL}download.html`; } } as Item])] },
   { label: "Editar", items: () => ["edit.undo", "edit.redo", "-", "edit.cut", "edit.copy", "edit.paste", "edit.duplicate", "edit.delete", "-",
     "edit.selectAll", "edit.selectAllPage", "edit.selectSame", "edit.escape", "-", "edit.text", "edit.eyedropper", "-", "edit.settings", "help.shortcuts"] },
-  { label: "Exibir", items: () => ["view.zoomIn", "view.zoomOut", "view.zoom100", "view.fitAll", "view.fitSel", "-", "view.snapGrid", "view.smartGuides", "ruler.snap", "ruler.clear", "-",
+  { label: "Exibir", items: () => ["view.zoomIn", "view.zoomOut", "view.zoom100", "view.fitAll", "view.fitSel", "-", "view.snapGrid", "text.toggle", "view.smartGuides", "ruler.snap", "ruler.clear", "-",
     "view.rotLeft", "view.rotRight", "view.rotReset", "view.flip", "-", "view.pages", "view.menubar", "view.optionsbar", "view.statusbar", "view.pills", "-", "view.focus"] },
   { label: "Inserir", items: () => ["insert.library", "insert.templates", "insert.mapTemplates", "-", "insert.sticky", "insert.todo", "insert.table", "insert.card", "insert.pageBlock", "-", "file.attach", "tool.text", "tool.mindmap", "tool.frame"] },
   { label: "Objeto", items: () => ["obj.group", "obj.ungroup", "obj.release", "-", "obj.enter", "obj.exit", "-", "obj.lock", "obj.unlockAll", "obj.hide", "obj.showAll", "-", "obj.frame", "obj.edit", "obj.connect"] },

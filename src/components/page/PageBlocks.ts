@@ -105,6 +105,36 @@ export class PageBlocks {
 
   focusStart() { this.focus(0, false); }
 
+  // ---------------- API da barra do editor de texto (0.23) ----------------
+  /** Último bloco que teve o cursor (a barra rouba o foco; ela usa mousedown+preventDefault para manter a seleção). */
+  private lastI = 0;
+  /** Avisa o tipo do bloco com o cursor (para a barra marcar o ativo). */
+  onCaret: ((t: string, i: number) => void) | null = null;
+  current(): number { return Math.min(this.lastI, this.B.length - 1); }
+  /** Transforma o bloco atual (texto, títulos, listas, citação…). */
+  turnCurrent(t: string) { this.turn(this.current(), t); }
+  /** Insere um bloco depois do atual (ou usa o atual se estiver vazio): tabela, divisor, imagem, sumário, código… */
+  insertBlock(t: string) {
+    const i = this.current(), b = this.B[i];
+    if (b && b.t === "text" && !b.txt.trim()) { this.turn(i, t); return; }
+    this.B.splice(i + 1, 0, { t: "text", txt: "", ind: b?.ind ?? 0 });
+    this.lastI = i + 1;
+    this.turn(i + 1, t);
+  }
+  /** Formatação da seleção (bold, italic, underline, strikeThrough, removeFormat, code). */
+  fmt(c: string) {
+    if (c === "code") { const s = getSelection(); if (s && !s.isCollapsed) { document.execCommand("insertHTML", false, `<code>${esc(s.toString())}</code>&#8203;`); const ed = this.edAt(this.current()); if (ed) this.onInput(ed); } return; }
+    this.exec(c);
+  }
+  /** Cor do texto/destaque na seleção (ou no bloco inteiro). */
+  paint(k: "fg" | "bg", h: string) { this.ctxIndex = this.current(); this.color(k, h); }
+  indentCurrent(d: 1 | -1) { this.ctxIndex = this.current(); this.blockAction(d > 0 ? "indent" : "outdent"); this.focus(this.ctxIndex); }
+  scrollToBlock(i: number) {
+    const el = this.root.querySelector<HTMLElement>(`.nb[data-i="${i}"]`);
+    el?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (el) { el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 900); }
+  }
+
   // ---------------- render ----------------
   private ensureTail() {
     if (!this.B.length) this.B.push({ t: "text", txt: "", ind: 0 });
@@ -481,6 +511,12 @@ export class PageBlocks {
       if (ed) this.onInput(ed);
     });
     on(R, "keydown", (e) => this.onKey(e));
+    on(R, "focusin", (e) => {
+      const nb = (e.target as HTMLElement).closest?.(".nb") as HTMLElement | null;
+      if (!nb) return;
+      this.lastI = +nb.dataset.i!;
+      this.onCaret?.(this.B[this.lastI]?.t ?? "text", this.lastI);
+    });
     on(R, "focusin", (e) => { const td = (e.target as HTMLElement).closest(".tbw td") as HTMLElement | null; if (!td) return; this.focusTd = td; if (td.closest(".sheet")) td.textContent = td.dataset.raw ?? ""; });
     on(R, "focusout", (e) => { const td = (e.target as HTMLElement).closest(".tbw td") as HTMLElement | null; if (td?.closest(".sheet")) this.refreshSheet(td.closest(".tbw")!); });
     on(R, "click", (e) => {

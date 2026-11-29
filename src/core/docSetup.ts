@@ -61,7 +61,7 @@ export interface DocPreset { id: string; cat: DocCat; label: string; w: number; 
 const P = (cat: DocCat, id: string, label: string, w: number, h: number, unit: Unit, dpi: number, extra: Partial<DocPreset> = {}): DocPreset => ({ id, cat, label, w, h, unit, dpi, ...extra });
 
 export const DOC_PRESETS: DocPreset[] = [
-  P("photo", "photo-default", "Padrão do Photoshop", 7, 5, "in", 300),
+  P("photo", "photo-default", "Foto padrão", 7, 5, "in", 300),
   P("photo", "photo-2x3", "Paisagem 2 × 3", 3, 2, "in", 300),
   P("photo", "photo-4x6", "Paisagem 4 × 6", 6, 4, "in", 300),
   P("photo", "photo-5x7", "Paisagem 5 × 7", 7, 5, "in", 300),

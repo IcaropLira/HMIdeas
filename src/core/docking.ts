@@ -15,7 +15,7 @@ export const PANELS: PanelInfo[] = [
   { id: "quick", label: "Acesso rápido", hint: "Favoritas, recentes, presets, ajustes anteriores e macros" },
   { id: "tools", label: "Ferramentas", hint: "Todas as ferramentas e subferramentas" },
   { id: "subtools", label: "Subferramenta", hint: "Variações da ferramenta ativa (pincéis, modos da borracha, formas…)" },
-  { id: "brushsize", label: "Tamanho do pincel", hint: "Tamanhos prontos, como no Clip Studio" },
+  { id: "brushsize", label: "Tamanho do pincel", hint: "Tamanhos prontos" },
   { id: "props", label: "Propriedades", hint: "Opções da ferramenta ou do objeto selecionado" },
   { id: "transform", label: "Transformação", hint: "Posição, tamanho, giro e espelhar" },
   { id: "align", label: "Alinhamento", hint: "Alinhar, distribuir, igualar, grade e encaixe" },

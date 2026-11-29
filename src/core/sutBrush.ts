@@ -55,7 +55,7 @@ export function parseSut(bytes: Uint8Array): SutBrush {
   const variants = db.rows("Variant");
   const v: SqlRow | undefined = variants.find((x) => x.VariantID === node.NodeVariantID) ?? variants.find((x) => x.BrushSize != null);
   if (!v) throw new Error("Arquivo .sut sem ajustes de pincel.");
-  const name = typeof node.NodeName === "string" && node.NodeName.trim() ? node.NodeName.trim() : "Pincel do Clip Studio";
+  const name = typeof node.NodeName === "string" && node.NodeName.trim() ? node.NodeName.trim() : "Pincel importado";
   const mats = db.rows("MaterialFile");
   const notes: string[] = [];
 
@@ -118,7 +118,7 @@ export function parseSut(bytes: Uint8Array): SutBrush {
     render: "dab",
     tip: dabTip,
     pressureOpacity: flowFx.pressure || opFx.pressure ? Math.max(0, 1 - Math.max(flowFx.pressure ? flowFx.min : 0, opFx.pressure ? opFx.min : 0)) : 0,
-    hint: `Importado do Clip Studio (${Math.round(size)} px).`,
+    hint: `Importado de .sut (${Math.round(size)} px).`,
     ...(texImg ? { texture: { id: texImg.id, scale: Math.max(0.1, Math.min(8, n(v.TextureScale2, 100) / 100)), density: Math.max(0, Math.min(1, n(v.TextureDensity, 50) / 100)) } } : {}),
   };
   return { brush, tip, texture: texImg, size, notes };

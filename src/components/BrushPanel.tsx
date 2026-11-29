@@ -86,7 +86,7 @@ export function BrushPanel() {
       const r = await importSutFiles(suts);
       bump();
       if (r.brushes[0]) { t.setBrush(r.brushes[0].id); t.setTool("pen"); }
-      const msg = r.brushes.length ? `Importado${r.brushes.length === 1 ? "" : "s"} do Clip Studio: ${r.brushes.map((b) => b.label).join(", ")}.` : "Nenhum pincel importado.";
+      const msg = r.brushes.length ? `Importado${r.brushes.length === 1 ? "" : "s"} de .sut: ${r.brushes.map((b) => b.label).join(", ")}.` : "Nenhum pincel importado.";
       useUI.getState().showToast(r.notes.length ? `${msg} Avisos: ${r.notes.join("; ")}.` : msg);
       return;
     }
@@ -224,12 +224,12 @@ export function BrushPanel() {
       </details>
 
       <div className="brush-actions">
-        <button className="chip" type="button" onClick={() => fileRef.current?.click()} title="Pincéis do Clip Studio (.sut) ou presets do HM Ideas (.json)">Importar pincel (.sut / .json)</button>
+        <button className="chip" type="button" onClick={() => fileRef.current?.click()} title="Pincéis .sut ou presets do HM Ideas (.json)">Importar pincel (.sut / .json)</button>
         <button className="chip" type="button" onClick={() => downloadPreset(`${current.id}.hbrush.json`, serializeBrushPreset(current))}>Exportar selecionado</button>
         {custom.length > 0 && <button className="chip" type="button" onClick={() => downloadPreset("hmideas-brushes.json", serializeBrushPack(custom))}>Exportar meus pincéis ({custom.length})</button>}
         <input ref={fileRef} type="file" accept=".json,application/json,.sut" multiple hidden onChange={(e) => { void importFile([...(e.target.files ?? [])]); e.currentTarget.value = ""; }} />
       </div>
-      <p className="hint">Abre pincéis do Clip Studio (.sut: ponta de imagem, spray, giro, variação de cor e textura; aquarela e pincel duplo ficam de fora) e presets HMIdeas Brush v1 (.json). .kpp e .abr ainda não.</p>
+      <p className="hint">Abre pincéis .sut ( ponta de imagem, spray, giro, variação de cor e textura; aquarela e pincel duplo ficam de fora) e presets HMIdeas Brush v1 (.json). .kpp e .abr ainda não.</p>
     </div>
   );
 }
@@ -238,7 +238,7 @@ export function BrushPanel() {
 function groupBrushes(list: Brush[]): [string, Brush[]][] {
   const out = new Map<string, Brush[]>();
   for (const b of list) {
-    const g = b.group ?? "";
+    const g = b.group === "Clip Studio (importados)" ? "Importados (.sut)" : b.group ?? ""; // nome antigo (0.20)
     if (!out.has(g)) out.set(g, []);
     out.get(g)!.push(b);
   }

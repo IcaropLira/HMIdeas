@@ -57,6 +57,9 @@ export interface StrokeDyn {
   texture?: { id: string; scale: number; density: number };
   /** 0.20: traço-borracha (motor de pincel): apaga o que está EMBAIXO dele na mesma camada. */
   erase?: boolean;
+  /** Traço de efeito (ferramenta Desfocar/Esfumar): não pinta tinta; desfoca ou arrasta o que está EMBAIXO dele.
+   *  A força vem da opacidade do traço. Como a borracha, não é um objeto (não se seleciona). */
+  effect?: "blur" | "smudge";
   /** Pressão → opacidade dos carimbos (0..1). */
   pressureOpacity?: number;
 }

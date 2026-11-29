@@ -184,6 +184,8 @@ function layersSvg(els: HirakuElement[], layers: Layer[], body: (l: HirakuElemen
 let eraseSeq = 0;
 /** Traços-borracha (0.20): tudo o que veio ANTES deles fica dentro de uma máscara que os recorta (mesma regra do raster). */
 function withErase(list: HirakuElement[]): string {
+  // desfocar/esfumar só existe no render (filtro sobre o que está embaixo): o SVG mostra o desenho sem o efeito
+  if (list.some((e) => e.type === "stroke" && e.dyn?.effect)) list = list.filter((e) => !(e.type === "stroke" && e.dyn?.effect));
   if (!list.some((e) => (e.type === "stroke" && e.dyn?.erase) || e.alphaLock)) return list.map(elementSvg).join("");
   let acc = "";
   for (let i = 0; i < list.length; i++) {

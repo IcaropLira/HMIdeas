@@ -2,6 +2,9 @@ import { create } from "zustand";
 
 interface UIState {
   sidebarOpen: boolean;
+  /** Barra de páginas recolhida numa faixa fina (0.29). Preferência do usuário: lembrada entre sessões. */
+  pagesCollapsed: boolean;
+  setPagesCollapsed: (v: boolean) => void;
   /** Menu de configurações aberto (personalizar as barras). */
   settingsOpen: boolean;
   setSettingsOpen: (open: boolean) => void;
@@ -39,9 +42,17 @@ interface UIState {
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
+const COLLAPSE_KEY = "hm-ideas:pages-collapsed";
+const readCollapsed = () => { try { return localStorage.getItem(COLLAPSE_KEY) === "1"; } catch { return false; } };
+
 /** Estado de interface (não persiste, não entra no desfazer). */
 export const useUI = create<UIState>((set) => ({
   sidebarOpen: typeof window !== "undefined" ? window.innerWidth >= 900 : false,
+  pagesCollapsed: typeof window !== "undefined" ? readCollapsed() : false,
+  setPagesCollapsed: (pagesCollapsed) => {
+    try { localStorage.setItem(COLLAPSE_KEY, pagesCollapsed ? "1" : "0"); } catch { /* sem armazenamento */ }
+    set({ pagesCollapsed, ...(pagesCollapsed ? {} : { sidebarOpen: true }) });
+  },
   settingsOpen: false,
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
   settingsTab: "aparencia",

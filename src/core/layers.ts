@@ -156,4 +156,6 @@ export function activeLayerId(page: Page): ID {
 }
 
 /** Traço da borracha de pincel (apaga o que está embaixo na camada). */
-export const isEraseStroke = (e: HirakuElement): boolean => e.type === "stroke" && !!e.dyn?.erase;
+export const isEraseStroke = (e: HirakuElement): boolean => e.type === "stroke" && (!!e.dyn?.erase || !!e.dyn?.effect);
+/** Traço de efeito (desfocar/esfumar). */
+export const isEffectStroke = (e: HirakuElement): boolean => e.type === "stroke" && !!e.dyn?.effect;

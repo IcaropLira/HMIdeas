@@ -6,7 +6,7 @@ import { getBrush, listBrushes } from "../core/brushes";
 import { hexToHsv, hsvToHex } from "../core/color";
 import { activeLayerId, patchLayer, useLayerUI } from "../core/layers";
 import { BLEND_GROUPS, LAYER_COLORS, LayerBlend, SHAPE_TYPES } from "../core/model";
-import { ERASER_MODES, activeEngineCfg, selectActivePage, useDoc, useTool, useView } from "../core/store";
+import { ERASER_MODES, activeBrushId, activeEngineCfg, pickBrush, selectActivePage, useDoc, useTool, useView } from "../core/store";
 import { BrushPreview } from "./BrushPreview";
 import { toggleClip } from "./layerActions";
 
@@ -22,23 +22,43 @@ export function SubToolsPanel() {
     </button>
   );
   let body: JSX.Element;
-  if (t.tool === "pen") {
+  // a mesma lista de pincéis serve à caneta e à borracha (cada uma lembra o seu; ver `pickBrush`)
+  const brushList = () => {
     const cfg = activeEngineCfg();
+    const cur = t.tool !== "eraser" || t.eraserMode === "brush" ? activeBrushId(t) : null; // borracha em outro modo: nenhum
     const groups = new Map<string, ReturnType<typeof listBrushes>>();
     for (const b of listBrushes()) { const g = b.group ?? "Pincéis"; if (!groups.has(g)) groups.set(g, []); groups.get(g)!.push(b); }
+    return [...groups.entries()].map(([g, list]) => (
+      <div key={g} className="st-group">
+        <h4>{g}</h4>
+        {list.map((b) => row(b.id, b.label, cur === b.id, () => pickBrush(b.id),
+          <span className="st-prev"><BrushPreview brush={b} color={t.tool === "pen" ? t.color : "#8A8F98"} width={t.width} sens={t.pressureSens} taper={t.taper} opacity={t.opacity} cfg={cfg} /></span>))}
+      </div>
+    ));
+  };
+  if (t.tool === "pen") {
+    body = <>{brushList()}</>;
+  } else if (t.tool === "eraser") {
     body = (
       <>
-        {[...groups.entries()].map(([g, list]) => (
-          <div key={g} className="st-group">
-            <h4>{g}</h4>
-            {list.map((b) => row(b.id, b.label, t.brush === b.id, () => t.setBrush(b.id),
-              <span className="st-prev"><BrushPreview brush={b} color={t.color} width={t.width} sens={t.pressureSens} taper={t.taper} opacity={t.opacity} cfg={cfg} /></span>))}
-          </div>
-        ))}
+        <div className="st-group">
+          <h4>Modo</h4>
+          {ERASER_MODES.filter(([id]) => id !== "brush").map(([id, label]) => row(id, label, t.eraserMode === id, () => t.set({ eraserMode: id })))}
+        </div>
+        {brushList()}
       </>
     );
-  } else if (t.tool === "eraser") {
-    body = <>{ERASER_MODES.map(([id, label]) => row(id, label, t.eraserMode === id, () => t.set({ eraserMode: id })))}</>;
+  } else if (t.tool === "blur") {
+    body = (
+      <>
+        <div className="st-group">
+          <h4>Modo</h4>
+          {row("blur", "Desfocar", t.blurMode === "blur", () => t.set({ blurMode: "blur" }))}
+          {row("smudge", "Esfumar", t.blurMode === "smudge", () => t.set({ blurMode: "smudge" }))}
+        </div>
+        {brushList()}
+      </>
+    );
   } else if (t.tool === "select" || t.tool === "lasso") {
     body = <>{row("select", "Seleção retangular", t.tool === "select", () => t.setTool("select"))}{row("lasso", "Laço", t.tool === "lasso", () => t.setTool("lasso"))}</>;
   } else if ((SHAPE_TYPES as readonly string[]).includes(t.tool) || t.tool === "line" || t.tool === "arrow") {
@@ -57,12 +77,13 @@ const SIZES = [0.7, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 7, 8, 10, 12, 15, 17, 20, 25, 30
 
 export function BrushSizePanel() {
   const t = useTool();
-  const erasing = t.tool === "eraser";
+  const blurring = t.tool === "blur";
+  const erasing = t.tool === "eraser" || blurring; // tamanho em px de tela, como a borracha
   const b = getBrush(t.brush);
   const zoom = useView((s) => s.camera.zoom);
   // a caneta guarda a espessura do controle (antes do multiplicador do pincel); aqui mostramos a efetiva
-  const cur = erasing ? t.eraserSize : t.width * b.size;
-  const pick = (v: number) => (erasing ? t.set({ eraserSize: Math.max(4, v) }) : t.set({ width: Math.round((v / b.size) * 100) / 100 }));
+  const cur = blurring ? t.blurSize : erasing ? t.eraserSize : t.width * b.size;
+  const pick = (v: number) => (blurring ? t.set({ blurSize: Math.max(4, v) }) : erasing ? t.set({ eraserSize: Math.max(4, v) }) : t.set({ width: Math.round((v / b.size) * 100) / 100 }));
   return (
     <div className="brushsize" role="radiogroup" aria-label={erasing ? "Tamanho da borracha" : "Tamanho do pincel"}>
       {SIZES.map((v) => {

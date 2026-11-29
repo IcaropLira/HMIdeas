@@ -144,7 +144,7 @@ const TOOLS: [ToolId, string, string[]][] = [
   ["ellipse", "Elipse", ["O", "4"]], ["arrow", "Seta", ["A", "5"]], ["line", "Linha", ["6"]], ["mindmap", "Mapa mental", ["M"]],
   ["frame", "Quadro", ["F"]], ["vertex", "Vértice (grafo)", ["N"]], ["edge", "Aresta (grafo)", ["G"]], ["laser", "Ponteiro laser", ["Z"]],
   ["laserpen", "Caneta laser", ["Shift+Z"]], ["tape", "Fita (esconder)", ["U"]],
-  ["ruler", "Réguas", ["Shift+L"]], ["liquify", "Liquify", ["Shift+W"]], ["fill", "Balde de tinta", ["Shift+G"]], ["gradient", "Degradê", ["Shift+D"]],
+  ["ruler", "Réguas", ["Shift+L"]], ["liquify", "Liquify", ["Shift+W"]], ["blur", "Desfocar e esfumar", ["J"]], ["fill", "Balde de tinta", ["Shift+G"]], ["gradient", "Degradê", ["Shift+D"]],
 ];
 
 function buildCommands(): Command[] {
@@ -245,6 +245,7 @@ function buildCommands(): Command[] {
     { id: "view.snapGrid", cat: "Exibir", label: "Encaixar na grade", keys: ["Ctrl+'"], checked: () => useTool.getState().snapGrid, run: () => useTool.getState().set({ snapGrid: !useTool.getState().snapGrid }) },
     { id: "view.smartGuides", cat: "Exibir", label: "Guias inteligentes", keys: ["Ctrl+;"], checked: () => useTool.getState().smartGuides, run: () => useTool.getState().set({ smartGuides: !useTool.getState().smartGuides }) },
     { id: "view.pages", cat: "Exibir", label: "Barra de páginas", checked: () => useUI.getState().sidebarOpen, run: () => useUI.getState().setSidebar(!useUI.getState().sidebarOpen) },
+    { id: "view.pagesCollapse", cat: "Exibir", label: "Recolher barra de páginas", checked: () => useUI.getState().pagesCollapsed, run: () => { const u = useUI.getState(); u.setSidebar(true); u.setPagesCollapsed(!u.pagesCollapsed); } },
     { id: "view.menubar", cat: "Exibir", label: "Barra de menus", checked: () => useWorkspace.getState().chrome.menubar, run: () => useWorkspace.getState().setChrome({ menubar: !useWorkspace.getState().chrome.menubar }) },
     { id: "view.optionsbar", cat: "Exibir", label: "Barra de opções", checked: () => useWorkspace.getState().chrome.optionsbar, run: () => useWorkspace.getState().setChrome({ optionsbar: !useWorkspace.getState().chrome.optionsbar }) },
     { id: "view.statusbar", cat: "Exibir", label: "Barra de status", checked: () => useWorkspace.getState().chrome.statusbar, run: () => useWorkspace.getState().setChrome({ statusbar: !useWorkspace.getState().chrome.statusbar }) },
@@ -527,7 +528,7 @@ const NOT_TOOL = ["tool.sizeUp", "tool.sizeDown", "tool.eraserMode", "tool.recog
 let hold: { tool: ToolId; brush: string; at: number; code: string } | null = null;
 let mod: { key: "Control" | "Alt"; timer: ReturnType<typeof setTimeout> | null; prev: ToolId | null; active: boolean } | null = null;
 const HOLD_MS = 350;
-const DRAWING: ToolId[] = ["pen", "eraser", "tape", "ruler", "liquify", "fill", "gradient", "rect", "ellipse", "diamond", "arrow", "line", "text", "laser", "laserpen", "mindmap", "frame", "vertex", "edge"];
+const DRAWING: ToolId[] = ["pen", "eraser", "blur", "tape", "ruler", "liquify", "fill", "gradient", "rect", "ellipse", "diamond", "arrow", "line", "text", "laser", "laserpen", "mindmap", "frame", "vertex", "edge"];
 
 function cancelModHold() {
   if (mod && !mod.active && mod.timer) { clearTimeout(mod.timer); mod = null; }

@@ -150,10 +150,10 @@ HM Ideas é um app próprio de quadro branco + caderno de anotações com caneta
 - [ ] 0.27: preenchimento vetorial (hoje é imagem PNG); degradê em várias cores e editável depois; balde "fechar e preencher" com laço
 - [x] 0.28 (Polimento de UI/UX): layout próprio de celular, editor de texto no celular, Home com criação por ícones, painéis mais limpos
 - [ ] 0.28: Tab no corpo da página cria mapa mental e prende a navegação por teclado; grade de ícones do painel Camadas densa; revisar modo escuro
-- [x] 0.30 (Painting e pastas de pincéis): área Painting no formato dos programas de pintura (ferramentas na borda, Subferramenta com pastas,
+- [x] 0.31 (Painting e pastas de pincéis): área Painting no formato dos programas de pintura (ferramentas na borda, Subferramenta com pastas,
   Propriedades da ferramenta, Navegador com zoom/giro, Propriedades da camada), biblioteca de pincéis com pastas, escala da interface,
   Notas com faixa única, telas estreitas (áreas recolhem em ícones, menus rolam) e 7 blocos novos
-- [ ] 0.30: arrastar pincel entre pastas no toque (hoje é arrastar do HTML5, só mouse/caneta); pasta dentro de pasta; escala da interface por área
+- [ ] 0.31: arrastar pincel entre pastas no toque (hoje é arrastar do HTML5, só mouse/caneta); pasta dentro de pasta; escala da interface por área
 - [ ] M3: **Reconhecimento de formas, escrita→texto, busca em manuscrito**, templates, adesivos, áudio
 
 ## Brushes (pincéis)
@@ -784,7 +784,7 @@ O dono NÃO baixa zip a cada mudança. Ele aplica **patches** com `npm run patch
 - Painel Objetos: "Mostrar tudo"/"Destravar tudo" viraram ícones, ajuda foi para um `Hint` (exportado de `ToolOptions`), estado vazio com ícone
   (`.obj-empty`); texto de enchimento do painel Propriedades removido.
 
-### Painting, pastas de pincéis, escala da interface e blocos novos (0.30)
+### Painting, pastas de pincéis, escala da interface e blocos novos (0.31)
 - Área Painting (`presets` em `core/workspace.ts`, id `clipstudio`; `PRESET_REV = 2` troca a área salva de revisão antiga pela nova, mantendo o
   nome que o usuário deu). `Chrome` ganhou `toolsEdge` (coluna de ferramentas encostada na janela, antes das docas: `--toolsW` medido em
   `Toolbar` e somado a `--dockL/--insetL` em `WindowChrome`; `body[data-tools="edge"]`) e `pages` (open/collapsed/closed, salvo por área;

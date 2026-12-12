@@ -12,23 +12,54 @@ import { downloadDoc, parseDoc } from "../core/serialize";
 import { defaultCamera } from "../core/camera";
 import { resetPageCameras } from "../core/pageView";
 import { useDoc, useTool, useView } from "../core/store";
-import { ACCENTS, Density, REGIONS, TEXTURES, THEMES, Texture, ThemeDef, ThemeTokens, mixHex, useTheme } from "../core/theme";
+import { ACCENTS, DEFAULT_APPEARANCE, Density, PRESETS, REGIONS, TEXTURES, THEMES, Texture, ThemeDef, ThemeTokens, mixHex, useTheme } from "../core/theme";
 import { useUI } from "../core/ui";
 import { useCapture } from "./commands";
 import { checkForUpdates, isTauri } from "../core/updater";
 import { uiScaleIsNative } from "./uiScale";
+import { useHome } from "./homeStore";
+import { OwlMark } from "./HomeArt";
 
 const UI_SCALES = [0.75, 0.85, 0.9, 1, 1.1, 1.25, 1.5, 1.75];
 
-const TABS: { id: string; label: string; icon: ReactNode }[] = [
-  { id: "aparencia", label: "Aparência", icon: <><circle cx="12" cy="12" r="8" /><path d="M12 4v16" /></> },
-  { id: "areas", label: "Áreas de trabalho", icon: <><rect x="3.5" y="4" width="17" height="16" rx="2" /><path d="M3.5 8h17M15 8v12" /></> },
-  { id: "barras", label: "Barras", icon: <><rect x="3.5" y="14" width="17" height="6" rx="2" /><rect x="3.5" y="4" width="6" height="8" rx="2" /></> },
-  { id: "caneta", label: "Caneta e toque", icon: <><path d="M4 20l4-1 11-11a2.1 2.1 0 00-3-3L5 16l-1 4z" /></> },
-  { id: "atalhos", label: "Atalhos", icon: <><rect x="3" y="7" width="18" height="11" rx="2" /><path d="M7 11h.01M11 11h.01M15 11h.01M8 15h8" /></> },
-  { id: "dados", label: "Cadernos e dados", icon: <><path d="M6 4h11a2 2 0 012 2v13a1 1 0 01-1 1H7a2 2 0 01-2-2V5a1 1 0 011-1z" /><path d="M9 4v16" /></> },
-  { id: "sobre", label: "Sobre", icon: <><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5M12 8h.01" /></> },
+const TABS: { id: string; label: string; sub: string; icon: ReactNode }[] = [
+  { id: "geral", label: "Geral", sub: "Nome, tema e o essencial", icon: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z" /></> },
+  { id: "aparencia", label: "Aparência", sub: "Temas, cores e detalhes", icon: <><circle cx="12" cy="12" r="8" /><path d="M12 4v16" /></> },
+  { id: "areas", label: "Áreas de trabalho", sub: "Painéis e barras por tarefa", icon: <><rect x="3.5" y="4" width="17" height="16" rx="2" /><path d="M3.5 8h17M15 8v12" /></> },
+  { id: "barras", label: "Barras", sub: "Ferramentas e barras laterais", icon: <><rect x="3.5" y="14" width="17" height="6" rx="2" /><rect x="3.5" y="4" width="6" height="8" rx="2" /></> },
+  { id: "caneta", label: "Caneta e toque", sub: "Pressão, borracha e gestos", icon: <><path d="M4 20l4-1 11-11a2.1 2.1 0 00-3-3L5 16l-1 4z" /></> },
+  { id: "atalhos", label: "Atalhos", sub: "Teclas de atalho", icon: <><rect x="3" y="7" width="18" height="11" rx="2" /><path d="M7 11h.01M11 11h.01M15 11h.01M8 15h8" /></> },
+  { id: "dados", label: "Cadernos e dados", sub: "Importar, exportar e cópias", icon: <><path d="M6 4h11a2 2 0 012 2v13a1 1 0 01-1 1H7a2 2 0 01-2-2V5a1 1 0 011-1z" /><path d="M9 4v16" /></> },
+  { id: "sobre", label: "Sobre", sub: "Versão e atualizações", icon: <><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5M12 8h.01" /></> },
 ];
+
+/** Busca das configurações: rótulo → aba. */
+const INDEX: [string, string][] = [
+  ["Seu nome (saudação da tela inicial)", "geral"], ["Tema escuro, claro ou do sistema", "geral"], ["Cor principal (destaque)", "geral"],
+  ["Tamanho da interface (escala)", "geral"], ["Animações", "geral"], ["Guias inteligentes", "geral"], ["Grade no canvas", "geral"],
+  ["Sensibilidade da caneta (pressão)", "geral"], ["Abrir na tela inicial", "geral"],
+  ["Temas prontos e editor de temas", "aparencia"], ["Importar e exportar temas", "aparencia"], ["Tamanho dos botões (densidade)", "aparencia"],
+  ["Cantos, opacidade das barras e contraste", "aparencia"], ["Textura do papel e cor da mesa", "aparencia"], ["Cursor com o tamanho do pincel", "aparencia"],
+  ["Cor da seleção e das guias", "aparencia"], ["Alças discretas e travar barras", "aparencia"], ["Modo foco", "aparencia"],
+  ["Áreas de trabalho (criar, duplicar, restaurar)", "areas"], ["Barras de ferramentas", "barras"],
+  ["Estabilização do traço", "caneta"], ["Afilamento das pontas", "caneta"], ["Desenhar com o dedo", "caneta"], ["Reconhecer formas", "caneta"],
+  ["Modo da borracha", "caneta"], ["Laço: só dentro ou tocando", "caneta"], ["Atalhos de teclado", "atalhos"],
+  ["Salvar e abrir .hiraku", "dados"], ["Exportar PNG, JPEG, SVG e PDF", "dados"], ["Importar PDF como páginas", "dados"], ["Cópias de segurança", "dados"],
+  ["Verificar atualizações", "sobre"], ["Versão do app", "sobre"],
+];
+const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase();
+
+const MODE_CARDS: { id: string; label: string; icon: ReactNode }[] = [
+  { id: "dark", label: "Escuro", icon: <path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z" /> },
+  { id: "light", label: "Claro", icon: <><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" /></> },
+  { id: "auto", label: "Sistema", icon: <><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></> },
+];
+/** Miniatura de tela (barra lateral + cartões) com as cores do tema. */
+const ModeArt = ({ id }: { id: string }) => {
+  const d = PRESETS.find((p) => p.id === "dark")!.t, l = PRESETS.find((p) => p.id === "light")!.t;
+  const one = (t: typeof d) => <span className="mode-ui" style={{ background: t.paper }}><i style={{ background: t.chrome }} /><b style={{ background: t.surface2 }} /><b style={{ background: t.surface }} /><b style={{ background: t.surface }} /></span>;
+  return <span className={`mode-art${id === "auto" ? " split" : ""}`}>{one(id === "light" ? l : d)}{id === "auto" && one(l)}</span>;
+};
 
 const Chips = <T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) => (
   <div className="row" role="radiogroup" aria-label={label}>
@@ -108,6 +139,8 @@ export function Settings() {
   const custom = theme.custom.find((c) => c.id === theme.mode);
   const [startHome, setStartHome] = useState(() => { try { return localStorage.getItem(START_HOME_KEY) !== "0"; } catch { return true; } });
   const close = () => useUI.getState().setSettingsOpen(false);
+  const [query, setQuery] = useState("");
+  const userName = useHome((h) => h.name);
 
   useEffect(() => {
     if (!open) return;
@@ -133,7 +166,94 @@ export function Settings() {
   };
 
   let body: ReactNode;
-  if (tab === "barras") {
+  const q = fold(query.trim());
+  if (q) {
+    const hits = INDEX.filter(([l]) => fold(l).includes(q)).concat(TABS.filter((x) => fold(x.label + " " + x.sub).includes(q)).map((x) => [x.label, x.id] as [string, string]));
+    body = (
+      <section className="pane">
+        <h3>Resultados para “{query.trim()}”</h3>
+        {hits.length ? (
+          <div className="set-hits">
+            {hits.map(([label, id]) => { const tb = TABS.find((x) => x.id === id)!; return (
+              <button key={label + id} className="set-hit" onClick={() => { setQuery(""); useUI.getState().setSettingsTab(id); }}>
+                <Icon size={18}>{tb.icon}</Icon><span>{label}</span><small>{tb.label}</small>
+              </button>
+            ); })}
+          </div>
+        ) : <p className="hint">Nada encontrado. Tente “tema”, “caneta” ou “exportar”.</p>}
+      </section>
+    );
+  } else if (tab === "geral") {
+    const mode = theme.mode === "auto" || theme.mode === "light" || theme.mode === "dark" ? theme.mode : "";
+    body = (
+      <div className="set-cards">
+        <section className="set-card">
+          <header>
+            <span className="set-ic"><Icon size={22}><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z" /></Icon></span>
+            <div><h3>Aparência geral</h3><p>Deixe o HM Ideas com a sua cara.</p></div>
+            <button className="chip set-reset" onClick={() => theme.patch({ mode: DEFAULT_APPEARANCE.mode, accent: DEFAULT_APPEARANCE.accent, uiScale: 1, anim: true })} title="Tema do sistema, cor violeta, 100% e animações ligadas">
+              <Icon size={16}><path d="M4 12a8 8 0 108-8 8 8 0 00-6 2.7M4 4v4h4" /></Icon>Restaurar padrão
+            </button>
+          </header>
+          <div className="set-split">
+            <div>
+              <div className="set-label">Tema</div>
+              <div className="mode-cards" role="radiogroup" aria-label="Tema">
+                {MODE_CARDS.map((m) => (
+                  <button key={m.id} role="radio" aria-checked={mode === m.id} className={mode === m.id ? "mode-card on" : "mode-card"} onClick={() => theme.setMode(m.id)}>
+                    <ModeArt id={m.id} />
+                    <span className="mode-name"><Icon size={18}>{m.icon}</Icon>{m.label}</span>
+                  </button>
+                ))}
+              </div>
+              {!mode && <p className="hint">Você está usando outro tema. Mais temas em <button className="linkish" onClick={() => useUI.getState().setSettingsTab("aparencia")}>Aparência</button>.</p>}
+            </div>
+            <div>
+              <div className="set-label">Cor principal</div>
+              <p className="hint">Escolha a cor que vai guiar sua experiência.</p>
+              <div className="accent-row big" role="radiogroup" aria-label="Cor principal">
+                {ACCENTS.map((a) => (
+                  <button key={a.id} role="radio" aria-checked={theme.accent === a.id} aria-label={a.label} title={a.label} className={theme.accent === a.id ? "accent-dot on" : "accent-dot"}
+                    style={{ background: `linear-gradient(135deg, ${a.light}, ${a.second})` }} onClick={() => theme.setAccent(a.id)} />
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+        <section className="set-card">
+          <header>
+            <span className="set-ic"><Icon size={22}><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></Icon></span>
+            <div><h3>Interface</h3><p>Como o app te chama e o tamanho das coisas.</p></div>
+          </header>
+          <div className="set-cols">
+            <label className="set-field"><span><Icon size={18}><circle cx="12" cy="8" r="4" /><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6" /></Icon>Seu nome</span>
+              <input key={userName} defaultValue={userName} maxLength={40} placeholder="Como devo te chamar?" onBlur={(e) => useHome.getState().setName(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
+              <small>Aparece na saudação da tela inicial.</small>
+            </label>
+            <label className="set-field"><span><Icon size={18}><path d="M4 18L9 6l5 12M6 14h6M15 18l3-7 3 7M16 16h4" /></Icon>Tamanho da interface</span>
+              <select value={String(UI_SCALES.reduce((b, v) => Math.abs(v - theme.uiScale) < Math.abs(b - theme.uiScale) ? v : b, 1))} onChange={(e) => theme.patch({ uiScale: +e.target.value })}>
+                {UI_SCALES.map((v) => <option key={v} value={String(v)}>{v === 1 ? "Padrão (100%)" : `${Math.round(v * 100)}%`}</option>)}
+              </select>
+              <small>Menus, painéis e ícones; o desenho não muda.</small>
+            </label>
+            <Toggle on={theme.anim} onChange={(v) => theme.patch({ anim: v })} label="Animações" hint="Deixa a interface mais fluida." />
+          </div>
+        </section>
+        <section className="set-card">
+          <header>
+            <span className="set-ic"><Icon size={22}><path d="M4 20l4-1 11-11a2.1 2.1 0 00-3-3L5 16l-1 4z" /></Icon></span>
+            <div><h3>Canvas e edição</h3><p>O editor e suas ferramentas.</p></div>
+          </header>
+          <div className="set-cols four">
+            <Toggle on={t.snapGrid} onChange={(v) => t.set({ snapGrid: v, showGrid: v })} label="Grade no canvas" hint="Mostra a grade e encaixa nela." />
+            <Toggle on={t.smartGuides} onChange={(v) => t.set({ smartGuides: v })} label="Guias inteligentes" hint="Encaixa ao alinhar objetos." />
+            <Slider label="Sensibilidade da caneta" value={t.pressureSens} min={0} max={1} step={0.05} onChange={(v) => t.set({ pressureSens: v })} fmt={(v) => `${Math.round(v * 100)}%`} />
+            <Toggle on={startHome} onChange={(v) => { setStartHome(v); try { localStorage.setItem(START_HOME_KEY, v ? "1" : "0"); } catch { /* sem armazenamento */ } }} label="Abrir na tela inicial" hint="Ao abrir o app, mostra a Home." />
+          </div>
+        </section>
+      </div>
+    );
+  } else if (tab === "barras") {
     body = <BarsPane layout={layout} onChange={(n) => L.setLayout(n)} onLocked={L.setLocked} onReset={L.reset} />;
   } else if (tab === "caneta") {
     body = (
@@ -265,18 +385,24 @@ export function Settings() {
 
   return (
     <div className="modal-backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
-      <div className="panel settings dialog" role="dialog" aria-modal="true" aria-label="Configurações">
-        <nav className="tabs" role="tablist" aria-label="Seções">
-          <div className="tabs-title"><img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={26} height={26} /><strong>Configurações</strong></div>
-          {TABS.map((x) => (
-            <button key={x.id} role="tab" aria-selected={tab === x.id} className={tab === x.id ? "tab on" : "tab"} onClick={() => useUI.getState().setSettingsTab(x.id)}>
-              <Icon size={18}>{x.icon}</Icon><span>{x.label}</span>
-            </button>
-          ))}
-        </nav>
-        <div className="tabbody" role="tabpanel">
-          <button className="btn sm close" onClick={close} aria-label="Fechar" title="Fechar (Esc)"><Icon><path d="M6 6l12 12M18 6L6 18" /></Icon></button>
-          {body}
+      <div className="panel settings dialog s2" role="dialog" aria-modal="true" aria-label="Configurações">
+        <header className="set-head">
+          <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" width={44} height={44} />
+          <div className="set-title"><h2>Configurações</h2><p>Personalize sua experiência no HM Ideas</p></div>
+          <label className="set-search"><Icon size={18}><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4.2-4.2" /></Icon>
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar em configurações…" aria-label="Buscar em configurações" onKeyDown={(e) => { if (e.key === "Escape" && query) { e.stopPropagation(); setQuery(""); } }} /></label>
+          <button className="btn sm set-close" onClick={close} aria-label="Fechar" title="Fechar (Esc)"><Icon><path d="M6 6l12 12M18 6L6 18" /></Icon></button>
+        </header>
+        <div className="set-main">
+          <nav className="tabs" role="tablist" aria-label="Seções">
+            {TABS.map((x) => (
+              <button key={x.id} role="tab" aria-selected={tab === x.id && !q} className={tab === x.id && !q ? "tab on" : "tab"} onClick={() => { setQuery(""); useUI.getState().setSettingsTab(x.id); }}>
+                <Icon size={20}>{x.icon}</Icon><span className="tab-t"><b>{x.label}</b><small>{x.sub}</small></span>
+              </button>
+            ))}
+            <div className="set-nav-foot"><OwlMark size={64} /><b>HM Ideas</b><small>v{APP_VERSION}</small></div>
+          </nav>
+          <div className="tabbody" role="tabpanel">{body}</div>
         </div>
       </div>
     </div>

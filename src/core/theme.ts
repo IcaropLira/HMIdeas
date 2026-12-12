@@ -47,7 +47,7 @@ const T = (paper: string, ink: string, soft: string, chrome: string, surface: st
  *  temas sóbrios de estúdio; os coloridos continuam, depois dos neutros. */
 export const PRESETS: ThemeDef[] = [
   { id: "light", label: "Claro", dark: false, t: T("#eceef1", "#1d1f24", "#5f6470", "#fbfbfc", "#ffffff", "#f2f3f5", "#c4264f") },
-  { id: "dark", label: "Escuro", dark: true, t: T("#16171a", "#e7e8eb", "#9a9ea8", "#1e1f23", "#24262a", "#2c2e33", "#ff7a7a") },
+  { id: "dark", label: "Escuro", dark: true, t: T("#100c18", "#ece8f6", "#a59eba", "#17121f", "#1c1727", "#262035", "#ff7a98") },
   { id: "paper", label: "Papel", dark: false, t: T("#efece6", "#23211d", "#6b665d", "#faf8f4", "#ffffff", "#f3f0ea", "#b3412f") },
   { id: "stone", label: "Pedra", dark: false, t: T("#e4e3df", "#262522", "#66635d", "#f4f3f0", "#fbfaf8", "#ecebe7", "#b3412f") },
   { id: "studio-light", label: "Estúdio claro", dark: false, t: T("#d6d6d6", "#1e1e1e", "#616161", "#ededed", "#f6f6f6", "#e4e4e4", "#c43a3a"), regions: { menu: "#e6e6e6", status: "#e6e6e6", pages: "#e9e9e9" } },
@@ -114,7 +114,7 @@ export interface Appearance {
   uiScale: number;
 }
 export const DEFAULT_APPEARANCE: Appearance = {
-  mode: "auto", density: "normal", accent: "blue", grips: "subtle",
+  mode: "auto", density: "normal", accent: "violet", grips: "subtle",
   radius: 1, opacity: 0.96, contrast: false, anim: true, texture: "none", textureStrength: 0.5, desk: null, brushCursor: true,
   selColor: "#2F4B8F", guideColor: "#E0197D", custom: [], uiScale: 1,
 };

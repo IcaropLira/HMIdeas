@@ -1,6 +1,7 @@
 import type { RulerKind } from "./rulers";
 import type { LiquifyMode } from "./warp";
 import { registerDocAssets, withAssets } from "./assets";
+import { pruneOrphanErasers } from "./eraseOrphans";
 import type { ElCategory } from "./handwriting";
 import { DEFAULT_ENGINE, EngineCfg, EngineId, cleanEngineCfg, engineDef } from "./engine";
 import { create } from "zustand";
@@ -86,11 +87,23 @@ const stamp = (p: Page, el: HirakuElement): HirakuElement => {
   return layer?.alphaLock && !out.alphaLock && out.type !== "frame" ? ({ ...out, alphaLock: true } as HirakuElement) : out;
 };
 
+/** Tira os traços-borracha que ficaram sem nada embaixo (0.34), só nas páginas que mudaram. */
+function withoutOrphanErasers(next: HirakuDoc, prev: HirakuDoc): HirakuDoc {
+  const old = new Set(prev.pages);
+  let pages: Page[] | null = null;
+  next.pages.forEach((p, i) => {
+    if (old.has(p)) return;
+    const q = pruneOrphanErasers(p);
+    if (q !== p) (pages ??= [...next.pages])[i] = q;
+  });
+  return pages ? { ...next, pages } : next;
+}
+
 /** Documento + histórico. Só mudanças do documento entram no undo/redo. */
 export const useDoc = create<DocState>((set, get) => {
   const commit = (raw: HirakuDoc, activePageId?: ID) => {
     const { doc, past } = get();
-    const next = withAssets(raw, doc);
+    const next = withAssets(withoutOrphanErasers(raw, doc), doc);
     set({ doc: next, past: [...past, doc].slice(-HISTORY_LIMIT), future: [], ...(activePageId ? { activePageId } : {}) });
   };
 
@@ -163,7 +176,7 @@ export const useDoc = create<DocState>((set, get) => {
 
     endPreview: (base) => {
       const { doc, past } = get();
-      if (doc !== base) set({ past: [...past, base].slice(-HISTORY_LIMIT), future: [] });
+      if (doc !== base) set({ doc: withoutOrphanErasers(doc, base), past: [...past, base].slice(-HISTORY_LIMIT), future: [] });
     },
 
     cancelPreview: (base) => set({ doc: base }),

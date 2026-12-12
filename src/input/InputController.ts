@@ -2,6 +2,7 @@
 // As ferramentas nunca falam com PointerEvent direto: só com estes callbacks.
 // Assim o mesmo código funciona em desktop, Android e iPad (PWA).
 
+import { perf } from "../core/perf";
 export interface Sample {
   /** Coordenadas em pixels CSS relativos ao canvas. */
   x: number;
@@ -217,7 +218,7 @@ export class InputController {
       const list = e.getCoalescedEvents?.() ?? [];
       const events = list.length ? list : [e];
       // Previsão só para caneta: tira ~1 frame de latência visual. Mouse/dedo ficam exatos.
-      const ahead = e.pointerType === "pen" ? (e.getPredictedEvents?.() ?? []).slice(0, 2) : [];
+      const ahead = e.pointerType === "pen" && perf.prediction ? (e.getPredictedEvents?.() ?? []).slice(0, 2) : [];
       this.h.drawMove(events.map((ev) => this.sample(ev)), ahead.map((ev) => this.sample(ev)));
       return;
     }

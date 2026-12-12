@@ -2,7 +2,8 @@
 // Camadas (de baixo para cima): papel (tela) → mundo [elementos + ao vivo] → seleção (tela) → cursor (tela).
 import type { TipOutline } from "./tipCursor";
 import { Snapshot, sceneChanged, setActiveRenderer } from "./sceneRegistry";
-import { AlphaFilter, Application, Container, Graphics, Matrix, Rectangle, Text, Sprite, Texture, TilingSprite } from "pixi.js";
+import { AlphaFilter, Application, Container, Graphics, Matrix, Rectangle, RenderTexture, RendererType, Text, Sprite, Texture, TilingSprite } from "pixi.js";
+import { bootAntialias, onPerfChange, perf, renderResolution } from "../core/perf";
 import { onTextureReady } from "./assetTextures";
 import { CLIP_BLEND, needsBackBuffer, pixiBlend } from "./blendModes";
 import { clipUnits } from "../core/layerPro";
@@ -52,6 +53,10 @@ export class Renderer {
   /** Desenho sob demanda (0.19.2): só renderiza quando algo mudou (+ uma garantia a cada 250 ms). */
   private dirty = true;
   private lastRender = 0;
+  private offPerf: (() => void) | null = null;
+  /** Tamanho (px do canvas) da foto da página congelada. */
+  private freezeW = 0;
+  private freezeH = 0;
   /** Fundo "congelado" enquanto se desenha um traço: a página inteira vira uma textura do tamanho da tela e,
    *  a cada quadro, só o traço ao vivo é redesenhado por cima (custo independe de quantos traços há na página). */
   private freezeCanvas: HTMLCanvasElement | null = null;
@@ -142,11 +147,15 @@ export class Renderer {
       // modos de mesclagem avançados das camadas (0.19) leem o que já está desenhado embaixo
       // ligado só quando alguma camada usa um modo avançado (`syncLayers`): custa uma cópia da tela inteira por quadro
       useBackBuffer: false,
-      antialias: true,
-      resolution: window.devicePixelRatio || 1,
+      antialias: bootAntialias,
+      resolution: renderResolution(perf.resolution, window.devicePixelRatio || 1),
       autoDensity: true,
       powerPreference: "high-performance",
     });
+    // eventos do Pixi (0.34): só o clique dos cartões de link/arquivo. Sem isto o Pixi testava TODOS os objetos da página a cada
+    // movimento do ponteiro (hitTestMove), custo que crescia com o desenho.
+    const ev = (this.app.renderer as unknown as { events?: { features: { move: boolean; globalMove: boolean; wheel: boolean } } }).events;
+    if (ev) { ev.features.move = false; ev.features.globalMove = false; ev.features.wheel = false; }
     this.world.addChild(this.elementsMask, this.layerRoot, this.algoLayer, this.rulerLayer, this.live, this.liveInk, this.liveCopies, this.warpLayer);
     this.checker = new TilingSprite({ texture: checkerTexture(), width: 1, height: 1 });
     this.checker.visible = false;
@@ -177,6 +186,15 @@ export class Renderer {
       if (picking) this.dirty = true;
       this.frame();
       if (picking) this.flushPicks();
+    });
+    // resolução do quadro muda na hora (Configurações → Desempenho)
+    this.offPerf = onPerfChange((p) => {
+      const res = renderResolution(p.resolution, window.devicePixelRatio || 1);
+      if (Math.abs(this.app.renderer.resolution - res) < 0.01) return;
+      this.unfreeze();
+      this.app.renderer.resize(this.app.screen.width, this.app.screen.height, res);
+      this.drawPaper(); this.drawRulerLayer();
+      this.dirty = true;
     });
     this.ready = true;
     setActiveRenderer(this);
@@ -386,6 +404,8 @@ export class Renderer {
       const dep = hasNodes && el.type === "node" ? this.nodeDep(el, byId, kids) : undefined;
       if (!n) {
         const g = el.type === "text" || el.type === "node" || el.type === "frame" || el.type === "attachment" || isLinear(el) ? new Container() : el.type === "stroke" ? new InkNode() : new Graphics();
+        // só cartões de link/arquivo recebem clique (paint liga neles): o resto sai do teste de toque do Pixi (0.34)
+        if (el.type !== "attachment") { g.eventMode = "none"; g.interactiveChildren = false; }
         n = { g, el, dep };
         this.nodes.set(el.id, n);
         this.paint(g, el, n);
@@ -429,11 +449,15 @@ export class Renderer {
     const bb = (this.app.renderer as unknown as { backBuffer?: { useBackBuffer: boolean } }).backBuffer;
     if (bb) bb.useBackBuffer = true;
   }
-  private isolateFilter = new AlphaFilter({ alpha: 1 });
+  /** Um filtro por camada isolada (0.34): sem antisserrilhado multiamostra no filtro (o conteúdo já vem suavizado). Em alguns
+   *  drivers do WebKitGTK a textura multiamostra do filtro falhava e o "apagar" furava a tela inteira (borrão preto). */
+  private isolateFilters = new WeakMap<Container, AlphaFilter>();
   private isolate(c: Container, on: boolean) {
-    const has = !!c.filters && (c.filters as unknown[]).includes(this.isolateFilter);
+    let f = this.isolateFilters.get(c);
+    const has = !!f && !!c.filters && (c.filters as unknown[]).includes(f);
     if (on === has) return;
-    c.filters = on ? [this.isolateFilter] : null;
+    if (on && !f) { f = new AlphaFilter({ alpha: 1, antialias: "off" }); this.isolateFilters.set(c, f); }
+    c.filters = on ? [f!] : null;
   }
   /** Camada onde a borracha de pincel está apagando ao vivo (o traço ao vivo vai para dentro dela). */
   private eraseLiveBox: { root: Container; committed: Container } | null = null;
@@ -482,7 +506,7 @@ export class Renderer {
       // O modo de mesclagem e a visibilidade da base valem para o conjunto, como no Photoshop.
       usedClips.add(u.base.id);
       let g = this.clipBox.get(u.base.id);
-      if (!g) { g = new Container(); g.filters = [new AlphaFilter({ alpha: 1 })]; this.clipBox.set(u.base.id, g); }
+      if (!g) { g = new Container(); g.filters = [new AlphaFilter({ alpha: 1, antialias: "off" })]; this.clipBox.set(u.base.id, g); }
       place(g, this.layerRoot, i);
       g.visible = u.base.visible;
       const gb = pixiBlend(u.base.blend);
@@ -925,11 +949,30 @@ export class Renderer {
   /** Renderiza se algo mudou (ou a cada 250 ms, para pegar texturas que terminaram de carregar sozinhas). */
   private frame() {
     const now = performance.now();
-    if (!this.dirty && now - this.lastRender < 250) return;
-    if (this.frozen && (this.app.canvas.width !== this.freezeCanvas?.width || this.app.canvas.height !== this.freezeCanvas?.height)) this.unfreeze();
+    // parado: um quadro por segundo de garantia (texturas que terminam de carregar sozinhas); antes eram 4 por segundo
+    if (!this.dirty && now - this.lastRender < 1000) return;
+    // limite de quadros (Desempenho): guarda o pedido para o próximo tique
+    if (perf.fpsCap && now - this.lastRender < 1000 / perf.fpsCap - 2) return;
+    if (this.frozen && (this.app.canvas.width !== this.freezeW || this.app.canvas.height !== this.freezeH)) this.unfreeze();
     this.dirty = false;
     this.lastRender = now;
     this.app.render();
+  }
+
+  /** O que está valendo agora (Configurações → Desempenho). */
+  diagnostics(): { webgl: string; gpu: string; width: number; height: number; resolution: number; antialias: boolean; freeze: string } {
+    const gl = (this.app.renderer as unknown as { gl?: WebGL2RenderingContext }).gl;
+    let gpu = "";
+    try {
+      const ext = gl?.getExtension("WEBGL_debug_renderer_info");
+      gpu = ext && gl ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : "";
+    } catch { /* sem a extensão */ }
+    const cv = this.app.canvas as HTMLCanvasElement;
+    return {
+      webgl: gl ? (typeof WebGL2RenderingContext !== "undefined" && gl instanceof WebGL2RenderingContext ? "WebGL 2" : "WebGL 1") : "—",
+      gpu, width: cv.width, height: cv.height, resolution: this.app.renderer.resolution,
+      antialias: !!gl?.getContextAttributes()?.antialias, freeze: document.documentElement.dataset.freeze ?? "—",
+    };
   }
 
   /** Força um quadro já (exportações/miniaturas que leem o canvas). */
@@ -946,8 +989,12 @@ export class Renderer {
     const live = [this.live, this.liveInk, this.liveCopies, this.warpLayer, this.selLayer, this.overlay, this.laserLayer];
     const was = live.map((c) => c.visible);
     live.forEach((c) => (c.visible = false));
+    let gpu = false;
     try {
       this.app.render();
+      gpu = perf.gpuFreeze && this.copyScreenOnGpu(cv.width, cv.height);
+      document.documentElement.dataset.freeze = gpu ? "gpu" : "cpu"; // diagnóstico: qual cópia está valendo
+      if (gpu) return;
       if (!this.freezeCanvas) this.freezeCanvas = document.createElement("canvas");
       const fc = this.freezeCanvas;
       if (fc.width !== cv.width || fc.height !== cv.height) { fc.width = cv.width; fc.height = cv.height; }
@@ -955,15 +1002,58 @@ export class Renderer {
       if (!ctx) return;
       ctx.clearRect(0, 0, fc.width, fc.height);
       ctx.drawImage(cv, 0, 0);
-    } finally { live.forEach((c, i) => (c.visible = was[i])); }
+    } finally {
+      live.forEach((c, i) => (c.visible = was[i]));
+      if (gpu) this.showFrozen(width, height, true);
+    }
+    if (gpu) return;
     const fc = this.freezeCanvas!;
     if (!this.freezeTex || this.freezeTex.source.pixelWidth !== fc.width || this.freezeTex.source.pixelHeight !== fc.height || this.freezeTex.source.resolution !== r.resolution) {
       this.freezeTex?.destroy(true);
       this.freezeTex = Texture.from({ resource: fc, resolution: r.resolution } as never);
     } else this.freezeTex.source.update();
     this.freezeSprite.texture = this.freezeTex;
-    this.freezeSprite.position.set(0, 0);
+    this.showFrozen(width, height, false);
+  }
+
+  /** Cópia da tela para uma textura SEM sair da placa de vídeo (0.34): `copyTexSubImage2D` do quadro que acabou de ser desenhado.
+   *  A cópia antiga (drawImage para um canvas 2D + envio de volta) passava a tela inteira duas vezes pela memória a cada traço. */
+  private freezeRT: RenderTexture | null = null;
+  private copyScreenOnGpu(w: number, h: number): boolean {
+    const r = this.app.renderer as unknown as { type: number; gl?: WebGL2RenderingContext; texture: { initSource(s: unknown): void; getGlSource(s: unknown): { texture: WebGLTexture } }; resetState(): void };
+    const gl = r.gl;
+    if (!gl || r.type !== RendererType.WEBGL || typeof gl.copyTexSubImage2D !== "function") return false;
+    try {
+      if (!this.freezeRT || this.freezeRT.source.pixelWidth !== w || this.freezeRT.source.pixelHeight !== h) {
+        this.freezeRT?.destroy(true);
+        this.freezeRT = RenderTexture.create({ width: w, height: h, resolution: 1, antialias: false });
+        r.texture.initSource(this.freezeRT.source);
+      }
+      const tex = r.texture.getGlSource(this.freezeRT.source).texture;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      // mesmo formato da tela (sem canal alfa quando o canvas é opaco): copyTexImage2D refaz a textura nesse formato
+      const fmt = gl.getContextAttributes()?.alpha ? gl.RGBA : gl.RGB;
+      gl.copyTexImage2D(gl.TEXTURE_2D, 0, fmt, 0, 0, w, h, 0);
+      r.resetState(); // o Pixi guarda o que acha que está ligado: refaz o cache depois de mexer direto no WebGL
+      if (gl.getError() !== gl.NO_ERROR) { perf.gpuFreeze = false; return false; }
+      this.freezeSprite.texture = this.freezeRT;
+      return true;
+    } catch {
+      perf.gpuFreeze = false; // não funcionou neste aparelho: volta para a cópia pela memória
+      try { r.resetState(); } catch { /* nada */ }
+      return false;
+    }
+  }
+
+  /** Mostra a foto da página e esconde o que ela substitui. `flip`: a textura copiada da tela vem de cabeça para baixo. */
+  private showFrozen(width: number, height: number, flip: boolean) {
+    const cv = this.app.canvas as HTMLCanvasElement;
+    this.freezeW = cv.width; this.freezeH = cv.height;
     this.freezeSprite.setSize(width, height);
+    this.freezeSprite.scale.y = flip ? -Math.abs(this.freezeSprite.scale.y) : Math.abs(this.freezeSprite.scale.y);
+    this.freezeSprite.position.set(0, flip ? height : 0);
     this.freezeSprite.visible = true;
     const still = [this.sheetLayer, this.checker, this.paperLayer, this.layerRoot, this.algoLayer, this.rulerLayer].filter((c): c is Container => !!c);
     this.frozen = still.map((c) => ({ c, v: c.visible }));
@@ -992,7 +1082,7 @@ export class Renderer {
         this.isolate(box.root, true);
         this.liveInk.zIndex = 1e9;
         box.committed.addChild(this.liveInk);
-      }
+      } else this.liveInk.visible = false; // sem camada para isolar: apagar direto na tela furaria o papel (borrão preto)
     } else this.freeze();
     this.live.clear();
     this.liveInk.setStroke([], style); // só aplica cor/opacidade/mistura
@@ -1019,6 +1109,7 @@ export class Renderer {
 
   endLive() {
     this.unfreeze();
+    this.liveInk.visible = true;
     this.liveInk.blendMode = "normal";
     if (this.eraseLiveBox) {
       this.eraseLiveBox = null;
@@ -1372,6 +1463,8 @@ export class Renderer {
     setActiveRenderer(null, this);
     setInkRenderer(null);
     this.ready = false;
+    this.offPerf?.();
+    this.freezeRT?.destroy(true);
     clearTimeout(this.resTimer);
     this.app.destroy(false, { children: true });
     clearImageTextures();

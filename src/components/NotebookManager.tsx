@@ -22,6 +22,8 @@ import { HomeView, greeting, useHome } from "./homeStore";
 import { ActivityKind, activeDays, eventText, lastDays, shortAgo } from "../core/activity";
 import { AttachInfo, AttachKind, attachmentsOf, cardsOf, dueOf, isBoard, plural } from "../core/homeStats";
 import { isDarkTheme, resolveMode, useTheme } from "../core/theme";
+import { whenIdle } from "../core/idle";
+import { useSaveState } from "../core/autosave";
 
 type Notebook = { id: string; name: string; updatedAt: number; createdAt?: number; color?: string; favorite?: boolean; folder?: string; cover?: Cover; doc: HirakuDoc };
 const FOLDERS_KEY = "hm-ideas:folders-v1";
@@ -196,6 +198,19 @@ export function NotebookManager() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Gravar o caderno (0.34): o documento inteiro vai para o IndexedDB, então isso espera a caneta subir e o navegador ficar
+  // ocioso (`whenIdle`); com a Home fechada a lista não re-renderiza a cada traço (só a referência é atualizada).
+  const cancelIdle = useRef<(() => void) | null>(null);
+  const flushSave = () => {
+    clearTimeout(timer.current); cancelIdle.current?.(); cancelIdle.current = null;
+    const n = itemsRef.current.find((x) => x.id === activeRef.current);
+    if (!n || !dirtyRef.current) return;
+    dirtyRef.current = false;
+    void put(n).then(() => useSaveState.setState({ state: "saved", at: Date.now() }))
+      .catch(() => { useSaveState.setState({ state: "error", at: Date.now() }); toast("Falha ao salvar o caderno."); });
+    useHome.getState().record({ kind: "edited", label: n.name });
+  };
+  const dirtyRef = useRef(false);
   useEffect(() => {
     if (!ready) return;
     const unsub = useDoc.subscribe((s, prev) => {
@@ -203,15 +218,21 @@ export function NotebookManager() {
       const id = activeRef.current, current = itemsRef.current.find((n) => n.id === id);
       if (!current) return;
       const snapshot = { ...current, doc: s.doc, updatedAt: Date.now() };
-      update(itemsRef.current.map((n) => n.id === id ? snapshot : n));
-      clearTimeout(timer.current);
-      timer.current = setTimeout(() => {
-        void put(snapshot).catch(() => toast("Falha ao salvar o caderno."));
-        useHome.getState().record({ kind: "edited", label: snapshot.name });
-      }, 450);
+      const list = itemsRef.current.map((n) => n.id === id ? snapshot : n);
+      if (useUI.getState().notebooksOpen) update(list); else itemsRef.current = list;
+      dirtyRef.current = true;
+      if (useSaveState.getState().state !== "pending") useSaveState.setState({ state: "pending" });
+      clearTimeout(timer.current); cancelIdle.current?.();
+      timer.current = setTimeout(() => { cancelIdle.current = whenIdle(flushSave); }, 700);
     });
-    return unsub;
+    const hide = () => { if (document.visibilityState === "hidden") flushSave(); };
+    document.addEventListener("visibilitychange", hide);
+    window.addEventListener("pagehide", flushSave);
+    return () => { unsub(); document.removeEventListener("visibilitychange", hide); window.removeEventListener("pagehide", flushSave); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
+  // ao abrir a Home, mostra o estado atual (a lista não acompanhava com ela fechada)
+  useEffect(() => { if (opened && itemsRef.current !== items) setItems(itemsRef.current); }, [opened]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // O nome do caderno atual aparece no topo (chip ao lado do botão de páginas).
   useEffect(() => { useUI.getState().setNotebookName(items.find((n) => n.id === active)?.name ?? ""); }, [items, active]);
@@ -236,7 +257,7 @@ export function NotebookManager() {
   const favorites = sorted.filter((n) => n.favorite);
 
   const saveCurrent = async () => {
-    clearTimeout(timer.current);
+    clearTimeout(timer.current); cancelIdle.current?.(); cancelIdle.current = null; dirtyRef.current = false;
     const n = itemsRef.current.find((x) => x.id === activeRef.current);
     if (n) await put({ ...n, doc: useDoc.getState().doc, updatedAt: Date.now() });
   };

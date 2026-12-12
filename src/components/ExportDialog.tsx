@@ -1,5 +1,6 @@
 // Exportar/importar (0.16): PNG, JPEG, SVG e PDF da página, da seleção, de um quadro ou do caderno inteiro; PDF como
 // páginas; cópias de segurança automáticas com versões; pacote de configurações.
+import { whenIdle } from "../core/idle";
 import { effectiveLayers } from "../core/layerFolders";
 import { useEffect, useMemo, useState } from "react";
 import { create } from "zustand";
@@ -219,10 +220,12 @@ export function initBackups(): () => void {
     dirty = false;
     void saveBackup(activeNotebook(), useUI.getState().notebookName || "Caderno", useDoc.getState().doc).catch(() => undefined);
   };
-  const id = setInterval(snap, BACKUP_EVERY);
+  // fora da hora do traço (0.34): a foto serializa o caderno inteiro
+  let cancel: (() => void) | null = null;
+  const id = setInterval(() => { cancel?.(); cancel = whenIdle(snap, 10_000); }, BACKUP_EVERY);
   const vis = () => { if (document.visibilityState === "hidden") snap(); };
   document.addEventListener("visibilitychange", vis);
-  return () => { off(); clearInterval(id); document.removeEventListener("visibilitychange", vis); };
+  return () => { off(); clearInterval(id); cancel?.(); document.removeEventListener("visibilitychange", vis); };
 }
 
 export async function backupNow() {

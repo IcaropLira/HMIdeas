@@ -10,7 +10,9 @@ import { TextEditor } from "./components/TextEditor";
 import { LabelEditor } from "./components/LabelEditor";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { WebGLNotice } from "./components/WebGLNotice";
-import { initAutosave } from "./core/autosave";
+import { initIdleWatch } from "./core/idle";
+import { applyPerfClasses } from "./core/perf";
+import { FpsMeter } from "./components/PerfPane";
 import { initUpdates } from "./core/updater";
 import { PageNav, Sidebar, Toast } from "./components/Pages";
 import { Toolbar } from "./components/Toolbar";
@@ -44,7 +46,9 @@ function FocusExit() {
 
 export default function App() {
   useEffect(() => initPageViewSync(), []);
-  useEffect(() => initAutosave(false), []);
+  // 0.34: a cópia automática antiga (o documento inteiro serializado a cada mudança) saiu: a Home já grava o caderno no
+  // IndexedDB, agora fora da hora do traço. `initIdleWatch` diz quando nenhum ponteiro está apertado.
+  useEffect(() => { applyPerfClasses(); return initIdleWatch(); }, []);
   useEffect(() => initUpdates(), []);
   useEffect(() => initPaste(), []);
 
@@ -68,6 +72,7 @@ export default function App() {
   return (
     <>
       <CanvasView />
+      <FpsMeter />
       <WindowChrome />
       <PageNav />
       <TextDocView />

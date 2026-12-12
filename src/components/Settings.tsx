@@ -19,6 +19,7 @@ import { checkForUpdates, isTauri } from "../core/updater";
 import { uiScaleIsNative } from "./uiScale";
 import { useHome } from "./homeStore";
 import { OwlMark } from "./HomeArt";
+import { PerfPane } from "./PerfPane";
 
 const UI_SCALES = [0.75, 0.85, 0.9, 1, 1.1, 1.25, 1.5, 1.75];
 
@@ -29,6 +30,7 @@ const TABS: { id: string; label: string; sub: string; icon: ReactNode }[] = [
   { id: "barras", label: "Barras", sub: "Ferramentas e barras laterais", icon: <><rect x="3.5" y="14" width="17" height="6" rx="2" /><rect x="3.5" y="4" width="6" height="8" rx="2" /></> },
   { id: "caneta", label: "Caneta e toque", sub: "Pressão, borracha e gestos", icon: <><path d="M4 20l4-1 11-11a2.1 2.1 0 00-3-3L5 16l-1 4z" /></> },
   { id: "atalhos", label: "Atalhos", sub: "Teclas de atalho", icon: <><rect x="3" y="7" width="18" height="11" rx="2" /><path d="M7 11h.01M11 11h.01M15 11h.01M8 15h8" /></> },
+  { id: "desempenho", label: "Desempenho", sub: "Fluidez, resolução e efeitos", icon: <><path d="M4 18a8 8 0 1116 0" /><path d="M12 18l4-6" /></> },
   { id: "dados", label: "Cadernos e dados", sub: "Importar, exportar e cópias", icon: <><path d="M6 4h11a2 2 0 012 2v13a1 1 0 01-1 1H7a2 2 0 01-2-2V5a1 1 0 011-1z" /><path d="M9 4v16" /></> },
   { id: "sobre", label: "Sobre", sub: "Versão e atualizações", icon: <><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5M12 8h.01" /></> },
 ];
@@ -44,6 +46,9 @@ const INDEX: [string, string][] = [
   ["Áreas de trabalho (criar, duplicar, restaurar)", "areas"], ["Barras de ferramentas", "barras"],
   ["Estabilização do traço", "caneta"], ["Afilamento das pontas", "caneta"], ["Desenhar com o dedo", "caneta"], ["Reconhecer formas", "caneta"],
   ["Modo da borracha", "caneta"], ["Laço: só dentro ou tocando", "caneta"], ["Atalhos de teclado", "atalhos"],
+  ["Modo de desempenho (equilibrado, máximo, qualidade, bateria)", "desempenho"], ["Resolução do quadro", "desempenho"],
+  ["Quadros por segundo (FPS)", "desempenho"], ["Bordas suavizadas (antisserrilhado)", "desempenho"], ["Previsão da caneta", "desempenho"],
+  ["Sombras, desfoques e transições", "desempenho"], ["Miniaturas ao vivo", "desempenho"], ["Medidor de quadros", "desempenho"],
   ["Salvar e abrir .hiraku", "dados"], ["Exportar PNG, JPEG, SVG e PDF", "dados"], ["Importar PDF como páginas", "dados"], ["Cópias de segurança", "dados"],
   ["Verificar atualizações", "sobre"], ["Versão do app", "sobre"],
 ];
@@ -253,6 +258,8 @@ export function Settings() {
         </section>
       </div>
     );
+  } else if (tab === "desempenho") {
+    body = <PerfPane />;
   } else if (tab === "barras") {
     body = <BarsPane layout={layout} onChange={(n) => L.setLayout(n)} onLocked={L.setLocked} onReset={L.reset} />;
   } else if (tab === "caneta") {

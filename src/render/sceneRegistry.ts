@@ -2,7 +2,9 @@
 export interface Snapshot { url: string; x: number; y: number; w: number; h: number }
 export interface SnapshotSource {
   snapshot(b: { x: number; y: number; w: number; h: number }, max: number, layerId?: string, fixed?: boolean): Snapshot | null;
+  diagnostics?(): RenderInfo;
 }
+export interface RenderInfo { webgl: string; gpu: string; width: number; height: number; resolution: number; antialias: boolean; freeze: string }
 
 let current: SnapshotSource | null = null;
 const listeners = new Set<() => void>();

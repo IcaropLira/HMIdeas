@@ -940,7 +940,7 @@ a.chip { display: inline-flex; align-items: center; text-decoration: none; }
 .block-editor {
   position: fixed; z-index: 10; right: calc(16px + var(--railR, 0px) + var(--insetR, 0px)); top: calc(64px + var(--insetT, 0px));
   width: min(380px, calc(calc(100 * var(--vw1, 1vw)) - 24px)); max-height: calc(calc(100 * var(--vh1, 1vh)) - 170px - var(--insetT, 0px) - var(--insetB, 0px)); display: flex; flex-direction: column;
-  background: var(--surface); backdrop-filter: blur(18px); border: 1px solid var(--line); border-radius: calc(18px * var(--rs, 1)); box-shadow: var(--shadow);
+  background: var(--surface); border: 1px solid var(--line); border-radius: calc(18px * var(--rs, 1)); box-shadow: var(--shadow);
 }
 .be-head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 6px 16px; }
 .be-head b { font-size: 15px; }
@@ -2924,3 +2924,39 @@ html[data-ws="goodnotes"] .bars-top > .tbar:nth-child(2) { box-shadow: 0 4px 16p
   .set-card > header > div { flex-basis: calc(100% - 64px); }
   .set-reset { margin-left: 60px; }
 }
+
+/* ===================== Desempenho 0.34 ===================== */
+/* Modo leve: sem desfoques, sombras grandes, transições e animações (cada um custa redesenho sobre o canvas). */
+html.perf-lite { --shadow: none !important; }
+html.perf-lite *, html.perf-lite *::before, html.perf-lite *::after {
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  transition: none !important; animation-duration: 0s !important; animation-iteration-count: 1 !important;
+}
+html.perf-lite .hm-cta, html.perf-lite .hm-nav button.on, html.perf-lite .hm-qa-ic, html.perf-lite .s2 .tab.on, html.perf-lite .hm2 .nb-card.active, html.perf-lite .hm-sheet { box-shadow: none !important; }
+html.perf-lite .hero-art { -webkit-mask-image: none; mask-image: none; }
+
+.perf-badge { padding: 4px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 700; }
+.perf-modes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.perf-mode { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-height: 120px; padding: 14px; border: 1px solid var(--line); border-radius: calc(14px * var(--rs, 1)); background: var(--paper); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.perf-mode b { font-size: 14.5px; }
+.perf-mode small { color: var(--ink-soft); font-size: 12.5px; line-height: 1.35; }
+.perf-mode-ic { display: grid; place-items: center; width: 40px; height: 40px; border-radius: calc(11px * var(--rs, 1)); background: var(--accent-soft); color: var(--accent); }
+.perf-mode.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.perf-mode.on .perf-mode-ic { background: var(--accent-strong); color: #fff; }
+.perf-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.perf-field { display: flex; flex-direction: column; gap: 8px; }
+.perf-label { font-weight: 600; font-size: 14px; }
+.perf-field small { color: var(--ink-soft); font-size: 12px; }
+.perf-seg { flex-wrap: wrap; align-self: flex-start; }
+.perf-row { display: flex; flex-direction: column; gap: 6px; }
+.perf-row .toggle { background: var(--paper); }
+.perf-reload { align-self: flex-start; }
+.perf-info { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin: 0; }
+.perf-info div { padding: 10px 12px; border: 1px solid var(--line); border-radius: calc(12px * var(--rs, 1)); background: var(--paper); }
+.perf-info dt { color: var(--ink-soft); font-size: 12px; }
+.perf-info dd { margin: 4px 0 0; font-weight: 700; font-size: 15px; overflow-wrap: anywhere; }
+.perf-info dd small { display: block; color: var(--ink-soft); font-weight: 500; font-size: 12px; }
+.perf-info dd.warn { color: var(--danger); }
+.fps-meter { position: fixed; z-index: 60; left: calc(12px + var(--insetL, 0px)); bottom: calc(12px + var(--insetB, 0px) + var(--statusH, 0px)); padding: 4px 10px; border-radius: 999px; background: rgba(12, 10, 20, .78); color: #fff; font: 600 12px ui-monospace, SFMono-Regular, Menlo, monospace; pointer-events: none; font-variant-numeric: tabular-nums; }
+.fps-meter[data-level="ok"] { color: #7ee2a8; } .fps-meter[data-level="mid"] { color: #ffd166; } .fps-meter[data-level="bad"] { color: #ff8a8a; }
+@media (max-width: 1100px) { .perf-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); } .perf-grid { grid-template-columns: 1fr; } }

@@ -161,6 +161,10 @@ HM Ideas é um app próprio de quadro branco + caderno de anotações com caneta
 - [x] 0.33 (Nova Home e Configurações): menu lateral (Início, Meus Cadernos, Minhas Fichas, Boards, Anexos), saudação com nome e
   ilustração da coruja, ações rápidas, estatísticas e atividade recente; Configurações com aba Geral, busca e cartões; tema escuro arroxeado
 - [ ] 0.33: boas-vindas no quadro vazio ("Começar agora"); atividade "revisou fichas"; Boards com prévia do mapa na capa
+- [x] 0.34 (Desempenho): foto da página ao encostar a caneta feita na placa de vídeo, gravações e miniaturas fora da hora do traço,
+  sem a cópia automática duplicada, eventos do Pixi só para clique, aba Desempenho (modos, resolução, FPS, suavização, efeitos, medidor)
+  e correção do borrão preto da borracha (traços-borracha órfãos saem do documento; isolamento sem multiamostra)
+- [ ] 0.34: medir no WebKitGTK/Android com caneta real; sugerir "Máximo desempenho" sozinho quando os quadros caírem; lista de Objetos virtualizada
 - [ ] M3: **Reconhecimento de formas, escrita→texto, busca em manuscrito**, templates, adesivos, áudio
 
 ## Brushes (pincéis)
@@ -208,6 +212,7 @@ HM Ideas é um app próprio de quadro branco + caderno de anotações com caneta
   a privada nunca entra no git (`npm run updater:keys`).
 - Android/DEB/RPM: `core/updater.ts` compara a versão com a última release e abre o download (`plugin-opener`). APK assinado no CI com a keystore dos secrets.
 - `core/autosave.ts` (IndexedDB) restaura a sessão: é o que torna seguro atualizar/recarregar. Não substitui o arquivo `.hiraku`.
+  (0.34: não é mais ligado; quem grava é a Home, no banco dos cadernos. Só `useSaveState` continua sendo usado.)
 
 ### Barras personalizáveis (0014)
 > **0.9.1:** os "blocos" e as alças de 6 pontos foram substituídos por bloquinhos por ferramenta (ver "Barras de bloquinhos (0.9.1)").
@@ -851,3 +856,29 @@ O dono NÃO baixa zip a cada mudança. Ele aplica **patches** com `npm run patch
   Sistema em cartões, cor principal, nome, tamanho da interface, animações, grade, guias, sensibilidade da caneta, abrir na Home; "Restaurar
   padrão" volta tema/cor/escala/animações). Aba inicial = Geral.
 - Tema "Escuro" ficou arroxeado (#100c18 / #17121f / #1c1727) e a cor de destaque padrão passou a ser Violeta (quem já salvou outra cor mantém).
+
+### Desempenho (0.34)
+- Medição (`tools/perf.py` fora do repositório: 300 traços na página, 12 traços medidos com perfil de CPU no Chrome/SwiftShader): a foto da
+  página (`freeze`) gastava ~80 ms por traço em `drawImage` (placa → memória) + envio de volta; o teste de toque do Pixi percorria todos os
+  objetos a cada movimento; a miniatura fiel lia pixels 350 ms depois de cada traço; o caderno inteiro era gravado DUAS vezes (cópia automática
+  serializada + IndexedDB da Home) logo após cada traço.
+- `Renderer.copyScreenOnGpu`: depois do `app.render()`, `copyTexImage2D` do quadro da tela para a textura de uma `RenderTexture` (formato RGB/RGBA
+  igual ao do canvas; textura vem de cabeça para baixo → `showFrozen(..., flip)`), `renderer.resetState()` depois. Erro do WebGL ou exceção
+  → `perf.gpuFreeze = false` e volta para a cópia antiga. Comparado pixel a pixel (DPR 2): idêntico. `html[data-freeze]` diz qual valeu.
+- Eventos do Pixi: `events.features.move/globalMove/wheel = false`; nós que não são anexo nascem com `eventMode = "none"` e
+  `interactiveChildren = false` (só cartões de link/arquivo recebem clique). Quadro parado: 1 render de garantia por segundo (era 4).
+- `core/idle.ts`: `initIdleWatch` (ponteiros apertados) + `whenIdle(fn)` (espera soltar e `requestIdleCallback`). Usado na gravação do caderno
+  (Home: 700 ms + ocioso; grava na hora ao esconder/fechar o app; com a Home fechada a lista não re-renderiza), nas cópias de segurança e
+  nas miniaturas fiéis (`sceneThumb`). `initAutosave` saiu do `App`; a Home atualiza `useSaveState`.
+- `core/perf.ts`: `PerfSettings` (`hm-ideas:perf-v1`), modos `balanced`/`max`/`quality`/`battery` + `custom` (`withPatch` volta a um modo pronto
+  quando bate), objeto vivo `perf` (lido pelo renderer e pela entrada sem React), `onPerfChange` (o renderer refaz a resolução na hora com
+  `renderer.resize`), `bootAntialias` (suavização só muda ao reabrir), `applyPerfClasses` (`html.perf-lite`: sem desfoques, sombras grandes,
+  transições e animações). `fpsCap` vale no `frame()`; `prediction` no `InputController`; `liveThumbs` atrasa as fotos das miniaturas.
+- UI `components/PerfPane.tsx`: aba **Desempenho** das Configurações (modos em cartões, resolução, FPS, suavização com "Reabrir agora",
+  cópia rápida, previsão, efeitos, miniaturas, medidor; quadro "Agora" com FPS medido, placa de vídeo, tamanho do quadro e qual cópia está
+  valendo via `Renderer.diagnostics`) e `FpsMeter` (pílula no canto, escreve direto no DOM).
+- **Borrão preto da borracha**: traço-borracha desenhado fora de uma camada isolada fura o canvas (opaco = preto no WebKitGTK).
+  `core/eraseOrphans.ts` (puro): `orphanErasers`/`pruneOrphanErasers` — traço-borracha sem nenhum elemento comum ABAIXO dele, na mesma
+  camada, cruzando a caixa dele, sai do documento (`commit` e `endPreview` do store, só nas páginas que mudaram). Isolamento das camadas com um
+  `AlphaFilter` por camada com `antialias: "off"` (a textura multiamostra do filtro falhava em alguns drivers); borracha ao vivo sem camada para
+  isolar não é desenhada. O `.block-editor` perdeu um `backdrop-filter` inútil (fundo opaco) que forçava reler o canvas.

@@ -2,6 +2,8 @@
 // cada mudança. Enquanto não há foto (ou sem WebGL), quem usa mostra a miniatura em SVG.
 import { useEffect, useState } from "react";
 import { Snapshot, activeRenderer, onSceneChange } from "../render/sceneRegistry";
+import { whenIdle } from "../core/idle";
+import { perf } from "../core/perf";
 
 /** `fixed`: a foto fica só na caixa dada (folha de caderno); senão cresce até cobrir toda a tinta. */
 export function useSceneThumb(b: { x: number; y: number; w: number; h: number } | null, max: number, layerId?: string, fixed = false): Snapshot | null {
@@ -9,12 +11,14 @@ export function useSceneThumb(b: { x: number; y: number; w: number; h: number } 
   const key = b ? `${b.x.toFixed(1)}|${b.y.toFixed(1)}|${b.w.toFixed(1)}|${b.h.toFixed(1)}` : "";
   useEffect(() => {
     if (!b) { setShot(null); return; }
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    // espera o quadro ser desenhado (e não refaz a cada evento de um traço em andamento)
-    const shoot = () => { clearTimeout(timer); timer = setTimeout(() => setShot(activeRenderer()?.snapshot(b, max, layerId, fixed) ?? null), 350); };
+    let timer: ReturnType<typeof setTimeout> | undefined, cancel: (() => void) | null = null;
+    // espera o quadro ser desenhado e o navegador ficar livre (0.34): a foto lê pixels da placa de vídeo, e tirada logo
+    // depois do traço ela travava o começo do traço seguinte. Miniaturas "depois de uma pausa" esperam mais.
+    const take = () => setShot(activeRenderer()?.snapshot(b, max, layerId, fixed) ?? null);
+    const shoot = () => { clearTimeout(timer); cancel?.(); timer = setTimeout(() => { cancel = whenIdle(take, 2000); }, perf.liveThumbs ? 400 : 1600); };
     shoot();
     const off = onSceneChange(shoot);
-    return () => { clearTimeout(timer); off(); };
+    return () => { clearTimeout(timer); cancel?.(); off(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, max, layerId, fixed]);
   return shot;

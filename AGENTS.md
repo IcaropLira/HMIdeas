@@ -158,6 +158,9 @@ HM Ideas é um app próprio de quadro branco + caderno de anotações com caneta
   (rastelo, fios, seco) e pincéis que trocam de ferramenta (borrachas, esfumar, misturador)
 - [ ] 0.32: pincel duplo não recorta quando o traço é borracha (máscara + modo apagar no Pixi); modos de mesclagem do pincel valem só
   dentro da camada (em área vazia pintam como normal)
+- [x] 0.33 (Nova Home e Configurações): menu lateral (Início, Meus Cadernos, Minhas Fichas, Boards, Anexos), saudação com nome e
+  ilustração da coruja, ações rápidas, estatísticas e atividade recente; Configurações com aba Geral, busca e cartões; tema escuro arroxeado
+- [ ] 0.33: boas-vindas no quadro vazio ("Começar agora"); atividade "revisou fichas"; Boards com prévia do mapa na capa
 - [ ] M3: **Reconhecimento de formas, escrita→texto, busca em manuscrito**, templates, adesivos, áudio
 
 ## Brushes (pincéis)
@@ -828,3 +831,23 @@ O dono NÃO baixa zip a cada mudança. Ele aplica **patches** com `npm run patch
 - Pontas novas em `TipShape` (`render/tipShapes.ts`): `rake` (6 dentes separados), `hair` (12 fios finos) e `dry` (cerdas de larguras
   variadas com falhas). Use com `follow: true, angle: 90` para as cerdas ficarem atravessadas no traço.
 - A lista da Subferramenta rola até o pincel ativo (`BrushRows`). Painting: Subferramenta mais alta (pesos 1.7 / 1.0 / 0.6 / 0.95).
+
+### Nova Home e Configurações (0.33)
+- `core/activity.ts` (puro): `ActivityLog` (`days` = edições por dia "AAAA-MM-DD", `events` = últimos 30 acontecimentos), `addEvent` (edição
+  repetida do mesmo caderno só atualiza a hora), `bumpDay`, `activeDays`, `lastDays`, `streak`, `cleanActivity`, `eventText`, `shortAgo`.
+  `core/homeStats.ts` (puro): `isBoard` (não é texto e nenhuma página tem tamanho fixo), `cardsOf`/`dueOf` (flashcards = "fichas"),
+  `attachmentsOf` (imagem/PDF/arquivo/vídeo/link; ignora as imagens "Preenchimento" do balde).
+- `components/homeStore.ts` (`useHome`): nome da pessoa (`hm-ideas:user-name`), registro de atividade (`hm-ideas:activity-v1`) e seção aberta
+  (`hm-ideas:home-view`). A Home registra criar/importar/excluir e cada gravação do caderno aberto (edição). Nada disso entra no documento.
+- `components/NotebookManager.tsx` (`.home.hm2`): menu lateral (vira barra de abas embaixo abaixo de 760 px e coluna de ícones abaixo de
+  980 px), topo com busca/Importar/tema/Continuar, seções Início (saudação + `HeroArt`, ações rápidas, estante dos recentes, estatísticas
+  com barras dos últimos 18 dias, atividade), Meus Cadernos (pastas e ordenação), Minhas Fichas (por caderno, "Revisar N" abre o caderno e a
+  revisão), Boards e Anexos (filtro por tipo; tocar abre o caderno no elemento via `goToElement`). "Novo caderno" virou uma folha
+  (`.hm-sheet`) com formato, papéis, modelos do usuário, documento de texto, tamanho livre e modelo pronto. "Nova ficha"/"Adicionar anexo" usam
+  o caderno aberto (ou o board mais recente; sem nenhum, criam um) e importam `BlockGallery`/`clipboard`/`Study`/`Pages` sob demanda.
+- `components/HomeArt.tsx`: ilustração própria em SVG (coruja no galho com lua; cores por variáveis `--hero-*` derivadas do destaque) e
+  `OwlMark` (coruja de traço do menu, estados vazios e Configurações).
+- Configurações (`.settings.dialog.s2`): cabeçalho com busca (`INDEX` rótulo → aba), abas com subtítulo, aba **Geral** (tema Escuro/Claro/
+  Sistema em cartões, cor principal, nome, tamanho da interface, animações, grade, guias, sensibilidade da caneta, abrir na Home; "Restaurar
+  padrão" volta tema/cor/escala/animações). Aba inicial = Geral.
+- Tema "Escuro" ficou arroxeado (#100c18 / #17121f / #1c1727) e a cor de destaque padrão passou a ser Violeta (quem já salvou outra cor mantém).

@@ -7,7 +7,7 @@ describe("tema", () => {
     const a = normalizeAppearance({ mode: "dark", density: "large", accent: "teal", grips: "normal" });
     expect([a.mode, a.density, a.accent, a.grips]).toEqual(["dark", "large", "teal", "normal"]);
     const b = normalizeAppearance({ mode: "roxo", density: 3, accent: "x", radius: 9, opacity: 0.1, texture: "lixo", desk: "azul" });
-    expect([b.mode, b.density, b.accent, b.radius, b.opacity, b.texture, b.desk]).toEqual(["auto", "normal", "blue", 1.6, 0.7, "none", null]);
+    expect([b.mode, b.density, b.accent, b.radius, b.opacity, b.texture, b.desk]).toEqual(["auto", "normal", "violet", 1.6, 0.7, "none", null]);
     expect(normalizeAppearance({ mode: "sepia" }).mode).toBe("sepia");
   });
   it("auto segue o sistema; escolha explícita vence", () => {

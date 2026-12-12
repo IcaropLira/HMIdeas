@@ -60,7 +60,7 @@ export const useUI = create<UIState>((set) => ({
   setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
   brushStudioOpen: false,
   setBrushStudioOpen: (brushStudioOpen) => set({ brushStudioOpen }),
-  settingsTab: "aparencia",
+  settingsTab: "geral",
   setSettingsTab: (settingsTab) => set({ settingsTab, settingsOpen: true }),
   dragging: null,
   dropHint: null,
